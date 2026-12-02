@@ -4,6 +4,18 @@ use zui_api::{event::*, widget::Invalidation};
 use zui_core::Tree;
 use zui_types::{Point, Size};
 
+// Filesystem fixtures are test-only; the application starts with no documents.
+fn workspace_app(families: Vec<String>) -> (tempfile::TempDir, crate::NoteApp) {
+    let directory = tempfile::tempdir().unwrap();
+    let source = "# 布局测试\n\n这是 **用于测试排版** 的段落。\n\n## 第二节\n\n支持 *强调* 和 `代码`。\n\n- 第一项\n- 第二项\n- 第三项\n\n> 引用内容\n\n```rust\nfn main() {\n    println!(\"test\");\n}\n```\n\n末尾段落\n";
+    for index in 1..=7 {
+        std::fs::write(directory.path().join(format!("{index}.md")), source).unwrap();
+    }
+    let mut app = crate::NoteApp::new(families);
+    app.open_path(&directory.path().join("1.md")).unwrap();
+    (directory, app)
+}
+
 fn key(key: Key, text: Option<&str>, control: bool) -> InputEvent {
     InputEvent::Key(KeyInput {
         key,
@@ -141,7 +153,7 @@ fn full_window_layout_and_cpu_render() {
     use zui_types::Extent;
     let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
-    let app = crate::NoteApp::new(families);
+    let (_workspace, app) = workspace_app(families);
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
     let size = Size::new(1120.0, 760.0);
     tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
@@ -320,7 +332,7 @@ fn scrollbars_follow_content_overflow_after_resize() {
     use zui_app::ViewApplication;
     let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
-    let app = crate::NoteApp::new(families);
+    let (_workspace, app) = workspace_app(families);
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
     for (height, overflow) in [(760.0, false), (240.0, true), (1200.0, false)] {
         tree.layout_with_text(
@@ -360,8 +372,11 @@ fn images_load_render_resize_and_switch_to_editable_source() {
     let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let original = "# 图片预览\n\n![预览](sample%20image.png)\n\n下一段\n";
-    let mut model = MarkdownEditor::new(original);
-    model.images = images::ImageCache::new(fixture.dir.clone());
+    let document = fixture.dir.join("document.md");
+    std::fs::write(&document, original).unwrap();
+    let mut model = crate::workspace::DocumentSession::open(document)
+        .unwrap()
+        .editor;
     let mut tree = Tree::from_view(model.view(&families, 1), Default::default()).unwrap();
     prepare(&mut tree, &mut text);
     let start = Instant::now();
@@ -502,7 +517,7 @@ fn split_panes_and_directory_follow_divider_position() {
     }
     let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
-    let mut app = crate::NoteApp::new(families);
+    let (_workspace, mut app) = workspace_app(families);
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
     for ratio in [0.18, 0.45, 0.25] {
         app.message(crate::Message::Split(ratio));
@@ -580,4 +595,37 @@ fn theme_reconciliation_updates_markdown_without_resetting_edits() {
         .unwrap();
     prepare(&mut tree, &mut text);
     assert_eq!(state(&mut tree, id).1, "第二段");
+}
+
+#[test]
+fn empty_start_and_workspace_switch_do_not_reuse_old_document_buffers() {
+    use zui_app::ViewApplication;
+    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let families = text.resolve_families(&[]).unwrap();
+    let empty = crate::NoteApp::new(families.clone());
+    assert!(empty.documents.is_empty());
+    assert!(empty.sessions.is_empty());
+    let mut tree = Tree::from_view(empty.view(), Default::default()).unwrap();
+    prepare(&mut tree, &mut text);
+    assert!(block_ids(&tree).is_empty());
+    let (_dir, mut app) = workspace_app(families);
+    tree.reconcile(app.view()).unwrap();
+    prepare(&mut tree, &mut text);
+    let old = block_ids(&tree)[0];
+    let bounds = tree.presented_bounds(old).unwrap();
+    click(
+        &mut tree,
+        &mut text,
+        Point::new(bounds.origin.x + 10.0, bounds.origin.y + 10.0),
+    );
+    tree.dispatch_input(key(Key::Character("旧".into()), Some("旧"), false))
+        .unwrap();
+    let other = tempfile::tempdir().unwrap();
+    std::fs::write(other.path().join("1.md"), "新工作区正文").unwrap();
+    app.open_path(&other.path().join("1.md")).unwrap();
+    tree.reconcile(app.view()).unwrap();
+    prepare(&mut tree, &mut text);
+    let current = block_ids(&tree)[0];
+    assert_ne!(old, current);
+    assert_eq!(state(&mut tree, current).1, "新工作区正文");
 }

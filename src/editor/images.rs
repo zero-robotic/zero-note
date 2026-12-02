@@ -138,7 +138,7 @@ fn load_with_agent(
     decode(&bytes)
 }
 
-fn decode(bytes: &[u8]) -> Result<ImageResource, String> {
+pub(super) fn decode(bytes: &[u8]) -> Result<ImageResource, String> {
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|_| "无法识别图片格式")?;

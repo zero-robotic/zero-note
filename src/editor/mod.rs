@@ -38,10 +38,18 @@ impl MarkdownEditor {
             images: images::ImageCache::default(),
         }
     }
-    #[allow(
-        dead_code,
-        reason = "Preserve source export independently of status text"
-    )]
+    pub fn with_image_base(mut self, base: std::path::PathBuf) -> Self {
+        self.images = images::ImageCache::new(base);
+        self
+    }
+    pub fn append(&mut self, source: &str) {
+        if let Some(separator) = self.separators.last_mut() {
+            separator.push_str("\n\n");
+        }
+        self.blocks.push(source.to_owned());
+        self.separators.push(String::new());
+        self.drafts.push(TextInputDraft::new());
+    }
     pub fn source(&self) -> String {
         self.blocks.iter().zip(&self.separators).fold(
             String::new(),
@@ -105,7 +113,9 @@ impl MarkdownEditor {
     }
 }
 
-pub const WELCOME: &str = "# 欢迎使用 Zero Note\n\n这是你的 **Markdown 编辑器**。点击这段文字，便会显示源码；点击其他段落后，这里恢复渲染效果。\n\n## 写下你的想法\n\n你可以使用 **粗体**、*斜体*、~~删除线~~ 和 `行内代码`，也可以编写 [链接](https://example.com)。\n\n- 点击标题可以修改标题源码\n- 点击列表可以编辑整个列表\n- 按 Escape 收起源码，Tab 切换到下一块\n\n> 灵感值得被记录。中文输入、复制粘贴和块内撤销由 ZUI 提供。\n\n```rust\nfn main() {\n    println!(\"Hello, Zero Note!\");\n}\n```\n\n在这里继续书写……\n";
-
 #[cfg(test)]
 mod tests;
+
+pub(crate) fn validate_image(bytes: &[u8]) -> Result<(), String> {
+    images::decode(bytes).map(|_| ())
+}
