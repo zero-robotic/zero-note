@@ -1,1 +1,58 @@
-# zero-note
+# Zero Note
+
+基于 Rust 和 ZUI 的 Markdown 桌面编辑器。
+
+## 编辑方式
+
+- 左侧树状目录切换示例文档，拖动分隔条调整目录宽度。
+- 右侧默认渲染 Markdown。点击文字所在块，该块显示可编辑源码，光标映射到相应源码位置。
+- 点击另一块时，上一块恢复渲染。`Escape` 收起源码；`Tab` / `Shift+Tab` 切换焦点。
+- 支持标题、段落、粗体、斜体、删除线、行内代码、代码块、有序/无序列表、引用和链接样式。
+- 支持中文输入、系统纯文本剪贴板以及块内撤销/重做。文档切换保留本次会话中的内容和编辑草稿。
+
+当前采用按块编辑：列表和代码块各作为一个编辑单元。编辑期间新增的段落仍属于当前单元，避免重新分块打断输入或丢失历史。尚不支持跨块选区、全文统一撤销、列表自动续项、表格布局及图片加载；图片显示替代文字，HTML 显示源码。链接点击用于编辑，不打开浏览器。
+
+目录是内置示例，修改仅保留在内存，退出程序会丢失，尚未接入本地文件读写。
+
+## 运行
+
+需要 Rust 1.95+。Cargo 直接从 [ZUI GitHub 仓库](https://github.com/zero-robotic/zero-ui) 获取依赖，具体提交由 `Cargo.lock` 锁定；首次构建需要联网。中文显示使用系统字体。
+
+```sh
+cargo run --locked
+```
+
+默认使用 GPU，也可选择 CPU 软件渲染：
+
+```sh
+cargo run --locked -- cpu
+```
+
+只编译 CPU 后端：
+
+```sh
+cargo run --locked --no-default-features --features cpu -- cpu
+```
+
+## 实现
+
+- `src/editor/markdown.rs`：使用 pulldown-cmark 解析 Markdown，生成富文本样式及显示位置到源码位置的映射；保留原始源码，不通过序列化重写。
+- `src/editor/block.rs`：持久化块控件。失焦时使用 ZUI 富文本排版，聚焦时通过公开 Widget 接口委托 ZUI TextInput 处理源码编辑、IME、选区、剪贴板和历史。
+- `src/editor/mod.rs`：文档块、编辑草稿及滚动视图。
+- `src/main.rs`：目录、文档状态及窗口装配。
+
+## 验证
+
+```sh
+cargo test --locked --no-default-features --features cpu
+cargo clippy --locked --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+交互和离屏渲染测试需要系统字体，覆盖源码保真、嵌套样式、中文点击映射、块切换、IME 确认回写及撤销。自动化输入法事件不替代真实系统候选窗口验收。
+
+可导出预览和源码编辑两种状态的 PNG（目录须已存在）：
+
+```sh
+ZERO_NOTE_PREVIEW_DIR=target cargo test --locked --no-default-features --features cpu full_window_layout_and_cpu_render
+```

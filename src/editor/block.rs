@@ -1,0 +1,310 @@
+//! Persistent source editor with a rich preview when unfocused.
+//! Input, IME, clipboard and history are delegated to ZUI's public Widget API.
+use super::markdown::{Projection, project};
+use std::time::Duration;
+use zui_api::{
+    action::ActionId,
+    clipboard::UnavailableClipboard,
+    event::*,
+    layout::{AvailableSpace, LayoutError},
+    text::{InteractiveTextLayout, RichTextLayout, RichTextRequest, TextRequest, TextWidth},
+    view::ViewSpec,
+    widget::*,
+};
+use zui_paint::Painter;
+use zui_theme::{ColorRole, Theme};
+use zui_types::{Affine, Point, Size};
+use zui_widgets::{TextInput, TextInputDraft, TextInputView};
+
+#[derive(Clone)]
+pub struct MarkdownBlockView {
+    pub input: TextInputView,
+}
+impl MarkdownBlockView {
+    pub fn new(source: &str, families: &[String], action: ActionId, draft: TextInputDraft) -> Self {
+        let theme = Theme::desktop_dark();
+        let mut input =
+            TextInputView::themed(&theme, source, families.to_vec(), action).with_draft(draft);
+        input.multiline = true;
+        input.wrap = true;
+        input.visible_lines = 1;
+        input.text_style.font_size = 17.0;
+        input.text_style.line_height = 1.6;
+        input.style.padding_x = 12;
+        input.style.padding_y = 10;
+        input.style.background = theme.color(ColorRole::Surface);
+        input.placeholder = "输入 Markdown…".into();
+        Self { input }
+    }
+}
+
+pub struct MarkdownBlock {
+    spec: MarkdownBlockView,
+    input: TextInput,
+    active: bool,
+    projection: Projection,
+    preview: Option<RichTextLayout>,
+    source_layout: Option<InteractiveTextLayout>,
+}
+impl ViewSpec for MarkdownBlockView {
+    type Widget = MarkdownBlock;
+    fn build(&self) -> MarkdownBlock {
+        MarkdownBlock {
+            spec: self.clone(),
+            input: self.input.build(),
+            active: false,
+            projection: project(&self.input.text),
+            preview: None,
+            source_layout: None,
+        }
+    }
+    fn update(&self, block: &mut MarkdownBlock) -> Invalidation {
+        let invalidation = self.input.update(&mut block.input);
+        let changed = self.input != block.spec.input;
+        block.spec = self.clone();
+        if changed {
+            block.refresh_projection();
+            Invalidation::Layout
+        } else {
+            invalidation
+        }
+    }
+}
+impl MarkdownBlock {
+    fn refresh_projection(&mut self) {
+        self.projection = project(self.input.text().unwrap_or(&self.spec.input.text));
+        self.preview = None;
+        self.source_layout = None;
+    }
+    fn content_width(&self, width: f64) -> TextWidth {
+        TextWidth::AtMost((width as f32 - 2.0 * self.spec.input.style.padding_x as f32).max(1.0))
+    }
+    fn handle(
+        &mut self,
+        mut context: EventContext,
+        event: &WidgetEvent,
+        services: &mut EventServices<'_>,
+    ) -> EventResponse {
+        if matches!(event, WidgetEvent::Input(InputEvent::Scroll(_))) {
+            // The document ScrollView owns scrolling, not each paragraph.
+            return EventResponse::default();
+        }
+        if let WidgetEvent::Input(InputEvent::Key(key)) = event
+            && key.pressed
+            && key.key == Key::Escape
+            && !self.input.is_composing()
+        {
+            return EventResponse {
+                focus: FocusRequest::Clear,
+                handled: true,
+                ..Default::default()
+            };
+        }
+        let activating = !self.active
+            && context.phase == EventPhase::Target
+            && matches!(
+                event,
+                WidgetEvent::Input(InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    ..
+                })
+            );
+        // Locate the clicked visible character, map to source, then let the existing
+        // source editor handle the pointer at that source caret. No private API used.
+        if !self.active
+            && context.phase == EventPhase::Target
+            && matches!(
+                event,
+                WidgetEvent::Input(InputEvent::PointerButton {
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    ..
+                })
+            )
+            && let (Some(point), Some(preview), Some(source)) =
+                (context.local_position, &self.preview, &self.source_layout)
+        {
+            let px = self.spec.input.style.padding_x as f64;
+            let py = self.spec.input.style.padding_y as f64;
+            if let Ok(mut position) = preview
+                .interactive
+                .geometry
+                .cursor_at(Point::new(point.x - px, point.y - py))
+            {
+                position.byte_index = self
+                    .projection
+                    .source_offsets
+                    .get(position.byte_index)
+                    .copied()
+                    .unwrap_or(0);
+                if let Ok(caret) = source.geometry.caret(position, 1.0) {
+                    context.local_position = Some(Point::new(
+                        px + caret.origin.x - self.input.horizontal_scroll(),
+                        py + caret.origin.y + caret.size.height * 0.5
+                            - self.input.vertical_scroll(),
+                    ));
+                }
+            }
+        }
+        let mut response = self.input.event_with_services(context, event, services);
+        if activating {
+            // Reflow changes the physical position under the mouse. The activation
+            // gesture places a caret only; don't extend it on release at old coordinates.
+            self.input.event(context, &WidgetEvent::PointerCaptureLost);
+            response.capture = CaptureRequest::Release;
+        }
+        if let WidgetEvent::FocusChanged(active) = event {
+            self.active = *active;
+            self.refresh_projection();
+            response.invalidation = Invalidation::Layout;
+        } else if !response.actions.is_empty() || response.invalidation == Invalidation::Layout {
+            // Grow the source surface on edits; ordinary model acknowledgements
+            // update the existing TextInput and preserve its undo/IME state.
+            response.invalidation = Invalidation::Layout;
+        }
+        response
+    }
+}
+impl Widget for MarkdownBlock {
+    fn focusable(&self) -> bool {
+        true
+    }
+    fn lifecycle(&mut self, id: zui_types::NodeId, event: Lifecycle) {
+        self.input.lifecycle(id, event);
+    }
+    fn animate(&mut self, elapsed: Duration) -> AnimationUpdate {
+        self.input.animate(elapsed)
+    }
+    fn text_input(&self, context: PaintContext) -> Option<TextInputState> {
+        if self.active {
+            self.input.text_input(context)
+        } else {
+            None
+        }
+    }
+    fn measure(&mut self, context: MeasureContext) -> Result<Size, LayoutError> {
+        let width = context
+            .input
+            .known_width
+            .unwrap_or(match context.input.available_width {
+                AvailableSpace::Definite(w) => w,
+                _ => 640.0,
+            }) as f64;
+        let content_width = self.content_width(width);
+        let height = if self.active {
+            let source = context
+                .text
+                .layout_interactive(TextRequest {
+                    text: self.input.text().unwrap_or(""),
+                    style: &self.spec.input.text_style,
+                    width: content_width,
+                })
+                .map_err(|e| LayoutError::Text(context.id, e))?;
+            // Leave space for an IME line without fixing the editor to a tiny viewport.
+            source.layout.size.height + if self.input.is_composing() { 54.0 } else { 0.0 }
+        } else {
+            let preview = context
+                .text
+                .layout_rich(RichTextRequest {
+                    text: &self.projection.rich,
+                    style: &self.spec.input.text_style,
+                    width: content_width,
+                })
+                .map_err(|e| LayoutError::Text(context.id, e))?;
+            preview.interactive.layout.size.height
+        };
+        Ok(Size::new(
+            width,
+            (height + 2.0 * self.spec.input.style.padding_y as f64).max(48.0),
+        ))
+    }
+    fn prepare(&mut self, context: PrepareContext) -> Result<(), LayoutError> {
+        let width = self.content_width(context.content_size.width);
+        if !self.active {
+            self.preview = Some(
+                context
+                    .text
+                    .layout_rich(RichTextRequest {
+                        text: &self.projection.rich,
+                        style: &self.spec.input.text_style,
+                        width,
+                    })
+                    .map_err(|e| LayoutError::Text(context.id, e))?,
+            );
+            self.source_layout = Some(
+                context
+                    .text
+                    .layout_interactive(TextRequest {
+                        text: self.input.text().unwrap_or(""),
+                        style: &self.spec.input.text_style,
+                        width,
+                    })
+                    .map_err(|e| LayoutError::Text(context.id, e))?,
+            );
+        }
+        self.input.prepare(context)
+    }
+    fn paint(&self, context: PaintContext, painter: &mut Painter<'_>) {
+        if self.active {
+            self.input.paint(context, painter);
+        } else if let Some(preview) = &self.preview {
+            painter.with_transform(
+                Affine::translate(
+                    context.content_bounds.origin.x + self.spec.input.style.padding_x as f64,
+                    context.content_bounds.origin.y + self.spec.input.style.padding_y as f64,
+                ),
+                |p| {
+                    preview.paint(p, self.spec.input.style.foreground);
+                },
+            );
+        }
+    }
+    fn event(&mut self, context: EventContext, event: &WidgetEvent) -> EventResponse {
+        self.handle(
+            context,
+            event,
+            &mut EventServices {
+                clipboard: &mut UnavailableClipboard,
+            },
+        )
+    }
+    fn event_with_services(
+        &mut self,
+        context: EventContext,
+        event: &WidgetEvent,
+        services: &mut EventServices<'_>,
+    ) -> EventResponse {
+        self.handle(context, event, services)
+    }
+}
+
+#[cfg(test)]
+impl MarkdownBlock {
+    pub(super) fn test_state(&self) -> (bool, String, usize, bool) {
+        (
+            self.active,
+            self.input.text().unwrap().into(),
+            self.input.selection().unwrap().focus,
+            self.input.is_composing(),
+        )
+    }
+    pub(super) fn test_preview_point(&self, needle: &str) -> Point {
+        let position = zui_api::text::TextPosition {
+            byte_index: self.projection.rich.text().find(needle).unwrap(),
+            affinity: zui_api::text::TextAffinity::Downstream,
+        };
+        let caret = self
+            .preview
+            .as_ref()
+            .unwrap()
+            .interactive
+            .geometry
+            .caret(position, 1.0)
+            .unwrap();
+        Point::new(
+            caret.origin.x + self.spec.input.style.padding_x as f64 + 0.1,
+            caret.origin.y + caret.size.height * 0.5 + self.spec.input.style.padding_y as f64,
+        )
+    }
+}

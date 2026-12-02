@@ -1,0 +1,29 @@
+[package]
+name = "zero-note"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[features]
+default = ["gpu", "cpu"]
+cpu = ["zui-app/cpu"]
+gpu = ["zui-app/gpu"]
+
+[dependencies]
+zui-app = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["clipboard"] }
+zui-api = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui-types = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui-platform = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui-layout = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui-text = { git = "https://github.com/zero-robotic/zero-ui.git", features = ["system-fonts"] }
+zui-theme = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui-widgets = { git = "https://github.com/zero-robotic/zero-ui.git" }
+
+pulldown-cmark = "0.13"
+zui-paint = { git = "https://github.com/zero-robotic/zero-ui.git" }
+
+[dev-dependencies]
+zui-core = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui-render-cpu = { git = "https://github.com/zero-robotic/zero-ui.git" }
+png = "0.18"
