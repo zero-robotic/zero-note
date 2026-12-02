@@ -34,8 +34,8 @@ impl MarkdownBlockView {
         input.visible_lines = 1;
         input.text_style.font_size = 17.0;
         input.text_style.line_height = 1.6;
-        input.style.padding_x = 12;
-        input.style.padding_y = 10;
+        input.style.padding_x = 4;
+        input.style.padding_y = 6;
         // Source is edited in place: no separate field surface or focus frame.
         input.style.background = Color::TRANSPARENT;
         input.style.border = Color::TRANSPARENT;
@@ -111,6 +111,29 @@ impl MarkdownBlock {
         };
         self.preview = None;
         self.source_layout = None;
+    }
+    fn resize_preview(&mut self, width: f64) {
+        let width = (width - 2.0 * self.spec.input.style.padding_x as f64).max(1.0);
+        if self.preview_width == width {
+            return;
+        }
+        self.preview_width = width;
+        if !self.active {
+            // Keep one image snapshot throughout measurement/preparation. Only
+            // animate accepts completed loads and invalidates the measured size.
+            let states = &self.projection.images;
+            self.projection = project_with_images(
+                self.input.text().unwrap_or(&self.spec.input.text),
+                width,
+                |url| {
+                    states
+                        .iter()
+                        .find(|(key, _)| key == url)
+                        .map(|(_, state)| state.clone())
+                },
+            );
+            self.preview = None;
+        }
     }
     fn content_width(&self, width: f64) -> TextWidth {
         TextWidth::AtMost((width as f32 - 2.0 * self.spec.input.style.padding_x as f32).max(1.0))
@@ -276,11 +299,7 @@ impl Widget for MarkdownBlock {
                 _ => 640.0,
             }) as f64;
         let content_width = self.content_width(width);
-        let image_width = (width - 2.0 * self.spec.input.style.padding_x as f64).max(1.0);
-        if self.preview_width != image_width {
-            self.preview_width = image_width;
-            self.refresh_projection();
-        }
+        self.resize_preview(width);
         let height = if self.active {
             let source = context
                 .text
@@ -308,10 +327,11 @@ impl Widget for MarkdownBlock {
         };
         Ok(Size::new(
             width,
-            (height + 2.0 * self.spec.input.style.padding_y as f64).max(48.0),
+            (height + 2.0 * self.spec.input.style.padding_y as f64).max(40.0),
         ))
     }
     fn prepare(&mut self, context: PrepareContext) -> Result<(), LayoutError> {
+        self.resize_preview(context.content_size.width);
         let width = self.content_width(context.content_size.width);
         if !self.active {
             self.preview = Some(

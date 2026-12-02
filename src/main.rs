@@ -116,22 +116,34 @@ impl ViewApplication for NoteApp {
         tree.expanded = self.expanded.clone();
         // The outer ScrollView owns scrolling for the full directory tree.
         tree.list.scrollbar = None;
+        let mut directory = tree
+            .build()
+            .expect("unique document IDs")
+            .keyed("document-tree");
+        directory.style.width = Dimension::Percent(1.0);
+        directory.style.min_width = Dimension::Length(0.0);
         let sidebar = column([
             self.label("ZERO NOTE", TypeRole::Heading),
             self.label("文档目录 · 示例工作区", TypeRole::Caption),
-            ScrollView::both(tree.build().expect("unique document IDs"))
+            ScrollView::vertical(directory)
                 .keyed("document-scroll")
                 .style(|s| {
                     s.grow = 1.0;
+                    s.basis = Dimension::Length(0.0);
+                    s.width = Dimension::Percent(1.0);
+                    s.min_width = Dimension::Length(0.0);
                     s.min_height = Dimension::Length(0.0);
                 })
                 .build(),
         ])
         .background(theme.color(ColorRole::Surface))
         .style(|s| {
-            s.padding = Edges::all(16.0);
-            s.gap = Size::new(0.0, 18.0);
+            s.padding = Edges::all(8.0);
+            s.gap = Size::new(0.0, 12.0);
             s.height = Dimension::Percent(1.0);
+            s.width = Dimension::Percent(1.0);
+            s.min_width = Dimension::Length(0.0);
+            s.min_height = Dimension::Length(0.0);
         })
         .build();
         let editor = column([
@@ -141,9 +153,12 @@ impl ViewApplication for NoteApp {
         ])
         .background(theme.color(ColorRole::Background))
         .style(|s| {
-            s.padding = Edges::all(24.0);
-            s.gap = Size::new(0.0, 16.0);
+            s.padding = Edges::all(8.0);
+            s.gap = Size::new(0.0, 8.0);
             s.height = Dimension::Percent(1.0);
+            s.width = Dimension::Percent(1.0);
+            s.min_width = Dimension::Length(0.0);
+            s.min_height = Dimension::Length(0.0);
         })
         .build();
         let mut splitter = SplitterView::themed(&theme, self.ratio, SplitAxis::Horizontal, SPLIT);

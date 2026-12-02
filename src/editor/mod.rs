@@ -5,7 +5,7 @@ mod markdown;
 use block::MarkdownBlockView;
 use zui_api::{
     action::{ActionEvent, ActionId},
-    layout::{Dimension, Edges},
+    layout::Dimension,
     view::View,
 };
 use zui_types::Size;
@@ -76,13 +76,14 @@ impl MarkdownEditor {
             )
             .keyed(i as u64);
             view.style.width = Dimension::Percent(1.0);
+            view.style.min_width = Dimension::Length(0.0);
             view.style.shrink = 0.0;
             view
         }))
         .style(|s| {
-            s.padding = Edges::all(8.0);
             s.gap = Size::new(0.0, 6.0);
             s.width = Dimension::Percent(1.0);
+            s.min_width = Dimension::Length(0.0);
         })
         .build();
         ScrollView::vertical(content)

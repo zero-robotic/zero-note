@@ -484,3 +484,52 @@ fn images_load_render_resize_and_switch_to_editable_source() {
             .any(|c| matches!(c, Command::Image { .. }))
     );
 }
+
+#[test]
+fn split_panes_and_directory_follow_divider_position() {
+    use zui_app::ViewApplication;
+    fn bounds(tree: &Tree, key: &str) -> zui_types::Rect {
+        let mut pending = vec![tree.root()];
+        while let Some(id) = pending.pop() {
+            pending.extend_from_slice(tree.children(id).unwrap());
+            if matches!(tree.key(id).unwrap(), Some(zui_api::view::Key::Text(value)) if value == key)
+            {
+                return tree.presented_bounds(id).unwrap();
+            }
+        }
+        panic!("missing {key}");
+    }
+    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let families = text.resolve_families(&[]).unwrap();
+    let mut app = crate::NoteApp::new(families);
+    let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
+    for ratio in [0.18, 0.45, 0.25] {
+        app.message(crate::Message::Split(ratio));
+        tree.reconcile(app.view()).unwrap();
+        tree.layout_with_text(
+            &mut zui_layout::TaffyLayout::default(),
+            &mut text,
+            Size::new(1120.0, 760.0),
+        )
+        .unwrap();
+        let left = bounds(&tree, "first");
+        let right = bounds(&tree, "second");
+        let directory = bounds(&tree, "document-tree");
+        let scroll = bounds(&tree, "document-scroll");
+        let editor = bounds(&tree, "markdown-1");
+        assert!((left.size.width - 1112.0 * ratio).abs() < 1.0);
+        assert!((right.size.width - 1112.0 * (1.0 - ratio)).abs() < 1.0);
+        assert!((scroll.size.width - (left.size.width - 16.0)).abs() < 1.0);
+        assert!(
+            (directory.size.width - scroll.size.width).abs() < 1.0,
+            "tree rows must fill the directory viewport at ratio {ratio}"
+        );
+        assert!((editor.size.width - (right.size.width - 16.0)).abs() < 1.0);
+        for id in block_ids(&tree) {
+            let block = tree.presented_bounds(id).unwrap();
+            assert!((block.size.width - editor.size.width).abs() < 1.0);
+        }
+        assert!((scroll.origin.y + scroll.size.height - 752.0).abs() < 1.0);
+        assert!((editor.origin.y + editor.size.height - 752.0).abs() < 1.0);
+    }
+}
