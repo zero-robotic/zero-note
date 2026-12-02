@@ -8,6 +8,7 @@ use zui_types::Size;
 
 pub struct Projection {
     pub rich: RichText,
+    pub code_blocks: Vec<Range<usize>>,
     pub images: Vec<(String, ImageState)>,
     // One source boundary per displayed UTF-8 byte (queried at character boundaries).
     pub source_offsets: Vec<usize>,
@@ -55,6 +56,8 @@ pub fn project_with_images(
     colors: &MarkdownColors,
     mut resolve: impl FnMut(&str) -> Option<ImageState>,
 ) -> Projection {
+    let mut code_blocks = Vec::new();
+    let mut code_start = None;
     let mut objects = Vec::new();
     let mut images = Vec::new();
     let mut pending_image: Option<(String, String, Range<usize>, usize)> = None;
@@ -169,7 +172,7 @@ pub fn project_with_images(
                         append("│ ", range.start..range.start, &style);
                     }
                     Tag::CodeBlock(_) => {
-                        style.background = Some(colors.code_background);
+                        code_start = Some(append("", range.start..range.start, &style));
                     }
                     Tag::List(start) => lists.push(start),
                     Tag::Item => {
@@ -188,6 +191,12 @@ pub fn project_with_images(
                 styles.push(style);
             }
             Event::End(tag) => {
+                if tag == TagEnd::CodeBlock {
+                    let end = append("", range.end..range.end, styles.last().unwrap());
+                    if let Some(start) = code_start.take() {
+                        code_blocks.push(start..end);
+                    }
+                }
                 if matches!(
                     tag,
                     TagEnd::Paragraph
@@ -242,11 +251,16 @@ pub fn project_with_images(
     if text.is_empty() {
         return Projection {
             images,
+            code_blocks,
             rich: RichText::plain("点击输入 Markdown…"),
             source_offsets: vec![0; "点击输入 Markdown…".len() + 1],
         };
     }
+    for range in &mut code_blocks {
+        range.end = range.end.min(text.len());
+    }
     Projection {
+        code_blocks,
         rich: RichText::new(text, spans)
             .expect("ordered parser spans")
             .with_objects(objects)

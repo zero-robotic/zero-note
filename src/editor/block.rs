@@ -16,7 +16,7 @@ use zui_api::{
     widget::*,
 };
 use zui_paint::Painter;
-use zui_types::{Affine, Point, Size};
+use zui_types::{Affine, Point, Rect, Size};
 use zui_widgets::{TextInput, TextInputDraft, TextInputView};
 
 #[derive(Clone)]
@@ -374,6 +374,41 @@ impl Widget for MarkdownBlock {
                     context.content_bounds.origin.y + self.spec.input.style.padding_y as f64,
                 ),
                 |p| {
+                    // Paint code as a continuous full-width panel, including wrapped
+                    // and blank lines. Inline code keeps its span background.
+                    for range in &self.projection.code_blocks {
+                        use zui_api::text::{TextAffinity, TextPosition};
+                        if let Ok(rects) = preview.interactive.geometry.selection_rects(
+                            TextPosition {
+                                byte_index: range.start,
+                                affinity: TextAffinity::Downstream,
+                            },
+                            TextPosition {
+                                byte_index: range.end,
+                                affinity: TextAffinity::Upstream,
+                            },
+                        ) && !rects.is_empty()
+                        {
+                            let top = rects
+                                .iter()
+                                .map(|r| r.origin.y)
+                                .fold(f64::INFINITY, f64::min);
+                            let bottom = rects
+                                .iter()
+                                .map(|r| r.origin.y + r.size.height)
+                                .fold(f64::NEG_INFINITY, f64::max);
+                            let padding = self.spec.input.style.padding_x as f64;
+                            p.fill_rect(
+                                Rect::new(
+                                    -padding,
+                                    top,
+                                    context.content_bounds.size.width,
+                                    bottom - top,
+                                ),
+                                self.spec.theme.markdown.code_background,
+                            );
+                        }
+                    }
                     preview.paint(p, self.spec.input.style.foreground);
                 },
             );

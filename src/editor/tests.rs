@@ -547,6 +547,29 @@ fn split_panes_and_directory_follow_divider_position() {
         }
         assert!((scroll.origin.y + scroll.size.height - 752.0).abs() < 1.0);
         assert!((editor.origin.y + editor.size.height - 752.0).abs() < 1.0);
+        // Resize the existing tree without rebuilding the application view.
+        // Both panes must follow the viewport, even when the directory overflows.
+        for height in [420.0, 1040.0, 760.0] {
+            tree.layout_with_text(
+                &mut zui_layout::TaffyLayout::default(),
+                &mut text,
+                Size::new(1120.0, height),
+            )
+            .unwrap();
+            let resized_scroll = bounds(&tree, "document-scroll");
+            let resized_editor = bounds(&tree, "markdown-1");
+            assert!((resized_scroll.origin.y - scroll.origin.y).abs() < 1.0);
+            assert!(
+                (resized_scroll.size.height - scroll.size.height - (height - 760.0)).abs() < 1.0,
+                "directory viewport must follow window height at ratio {ratio}"
+            );
+            assert!(
+                (resized_scroll.origin.y + resized_scroll.size.height - (height - 8.0)).abs() < 1.0
+            );
+            assert!(
+                (resized_editor.origin.y + resized_editor.size.height - (height - 8.0)).abs() < 1.0
+            );
+        }
     }
 }
 
