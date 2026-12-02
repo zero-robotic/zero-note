@@ -1,4 +1,7 @@
 mod editor;
+mod theme;
+
+use theme::AppTheme;
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -12,7 +15,7 @@ use zui_api::{
 };
 use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
 use zui_platform::{WindowConfig, WindowEvent, WindowMetrics};
-use zui_theme::{ColorRole, Theme, TypeRole};
+use zui_theme::{ColorRole, TypeRole};
 use zui_types::{Color, Size};
 use zui_widgets::{
     ScrollView, SplitAxis, SplitterChanged, SplitterView, TextView, TreeEvent, TreeItem,
@@ -23,6 +26,7 @@ const TREE: ActionId = ActionId(1);
 const SPLIT: ActionId = ActionId(2);
 
 struct NoteApp {
+    theme: AppTheme,
     families: Vec<String>,
     documents: Vec<TreeItem>,
     expanded: BTreeSet<TreeItemId>,
@@ -49,6 +53,7 @@ impl NoteApp {
         let mut root = TreeItem::new(TreeItemId(0), "我的文档");
         root.children = vec![TreeItem::new(TreeItemId(1), "欢迎.md"), guide, notes];
         Self {
+            theme: AppTheme::default(),
             families,
             documents: vec![root],
             expanded: BTreeSet::from([TreeItemId(0), TreeItemId(2), TreeItemId(5)]),
@@ -76,6 +81,16 @@ impl NoteApp {
         }
     }
 
+    /// Called by settings actions; reconciliation retains editor drafts and history.
+    #[allow(
+        dead_code,
+        reason = "Theme application API for the future settings page"
+    )]
+    pub fn set_theme(&mut self, theme: AppTheme) -> ViewAction {
+        self.theme = theme;
+        ViewAction::rebuild()
+    }
+
     fn selected_title(&self) -> &str {
         fn find(items: &[TreeItem], id: TreeItemId) -> Option<&str> {
             items.iter().find_map(|item| {
@@ -93,7 +108,7 @@ impl NoteApp {
 
     fn label(&self, text: impl Into<String>, role: TypeRole) -> View {
         View::new(TextView::themed(
-            &Theme::desktop_dark(),
+            &self.theme.ui,
             text,
             self.families.clone(),
             role,
@@ -105,14 +120,15 @@ impl ViewApplication for NoteApp {
     type Message = Message;
 
     fn view(&self) -> View {
-        let theme = Theme::desktop_dark();
+        let theme = &self.theme.ui;
         let mut tree = TreeView::themed(
-            &theme,
+            theme,
             self.documents.clone(),
             self.families.clone(),
             self.selected,
             TREE,
         );
+        self.theme.style_tree(&mut tree);
         tree.expanded = self.expanded.clone();
         // The outer ScrollView owns scrolling for the full directory tree.
         tree.list.scrollbar = None;
@@ -148,8 +164,11 @@ impl ViewApplication for NoteApp {
         .build();
         let editor = column([
             self.label(self.selected_title(), TypeRole::Heading),
-            self.editors[&self.selected.unwrap_or(TreeItemId(1)).0]
-                .view(&self.families, self.selected.unwrap_or(TreeItemId(1)).0),
+            self.editors[&self.selected.unwrap_or(TreeItemId(1)).0].view_themed(
+                &self.families,
+                self.selected.unwrap_or(TreeItemId(1)).0,
+                &self.theme,
+            ),
         ])
         .background(theme.color(ColorRole::Background))
         .style(|s| {
@@ -161,7 +180,7 @@ impl ViewApplication for NoteApp {
             s.min_height = Dimension::Length(0.0);
         })
         .build();
-        let mut splitter = SplitterView::themed(&theme, self.ratio, SplitAxis::Horizontal, SPLIT);
+        let mut splitter = SplitterView::themed(theme, self.ratio, SplitAxis::Horizontal, SPLIT);
         splitter.min_ratio = 0.18;
         splitter.max_ratio = 0.45;
         let mut view = splitter.build(sidebar, editor);
@@ -215,7 +234,7 @@ impl ViewApplication for NoteApp {
     }
 
     fn background(&self) -> Color {
-        Theme::desktop_dark().color(ColorRole::Background)
+        self.theme.ui.color(ColorRole::Background)
     }
 }
 

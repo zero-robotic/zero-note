@@ -2,6 +2,7 @@ mod block;
 mod images;
 mod markdown;
 
+use crate::theme::AppTheme;
 use block::MarkdownBlockView;
 use zui_api::{
     action::{ActionEvent, ActionId},
@@ -63,7 +64,11 @@ impl MarkdownEditor {
             _ => None,
         }
     }
+    #[cfg(test)]
     pub fn view(&self, families: &[String], document_id: u64) -> View {
+        self.view_themed(families, document_id, &AppTheme::default())
+    }
+    pub fn view_themed(&self, families: &[String], document_id: u64, theme: &AppTheme) -> View {
         let content = column(self.blocks.iter().enumerate().map(|(i, source)| {
             let mut view = View::new(
                 MarkdownBlockView::new(
@@ -71,6 +76,7 @@ impl MarkdownEditor {
                     families,
                     ActionId(BLOCK_ACTION + i as u64),
                     self.drafts[i].clone(),
+                    theme,
                 )
                 .with_images(self.images.clone()),
             )

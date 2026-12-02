@@ -1,9 +1,10 @@
 //! Source is authoritative. Rendering never serializes Markdown back to source.
 use super::images::ImageState;
+use crate::theme::MarkdownColors;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
 use zui_api::text::{InlineObject, RichText, SpanStyle, StyleSpan};
-use zui_types::{Color, Size};
+use zui_types::Size;
 
 pub struct Projection {
     pub rich: RichText,
@@ -44,13 +45,14 @@ pub fn blocks(source: &str) -> Vec<String> {
     }
 }
 
-pub fn project(source: &str) -> Projection {
-    project_with_images(source, 640.0, |_| None)
+pub fn project(source: &str, colors: &MarkdownColors) -> Projection {
+    project_with_images(source, 640.0, colors, |_| None)
 }
 
 pub fn project_with_images(
     source: &str,
     width: f64,
+    colors: &MarkdownColors,
     mut resolve: impl FnMut(&str) -> Option<ImageState>,
 ) -> Projection {
     let mut objects = Vec::new();
@@ -160,14 +162,14 @@ pub fn project_with_images(
                     Tag::Strikethrough => style.strikethrough = Some(true),
                     Tag::Link { .. } => {
                         style.underline = Some(true);
-                        style.foreground = Some(Color::rgb(113, 177, 255));
+                        style.foreground = Some(colors.link);
                     }
                     Tag::BlockQuote(_) => {
-                        style.foreground = Some(Color::rgb(160, 175, 196));
+                        style.foreground = Some(colors.quote);
                         append("│ ", range.start..range.start, &style);
                     }
                     Tag::CodeBlock(_) => {
-                        style.background = Some(Color::rgb(34, 43, 57));
+                        style.background = Some(colors.code_background);
                     }
                     Tag::List(start) => lists.push(start),
                     Tag::Item => {
@@ -208,8 +210,8 @@ pub fn project_with_images(
             }
             Event::Code(value) => {
                 let mut style = styles.last().unwrap().clone();
-                style.background = Some(Color::rgb(45, 55, 72));
-                style.foreground = Some(Color::rgb(227, 182, 126));
+                style.background = Some(colors.inline_code_background);
+                style.foreground = Some(colors.inline_code_text);
                 let content = source[range.clone()]
                     .find(value.as_ref())
                     .map(|n| range.start + n);
@@ -271,7 +273,7 @@ mod tests {
     #[test]
     fn nested_styles_and_unicode_click_mapping() {
         let source = "# 你好 **粗体和*斜体*** `code`";
-        let p = project(source);
+        let p = project(source, &crate::theme::AppTheme::default().markdown);
         assert_eq!(p.rich.text(), "你好 粗体和斜体 code");
         assert!(
             p.rich
@@ -294,7 +296,7 @@ mod tests {
             "[链接](https://example.com)",
             "***",
         ] {
-            let p = project(source);
+            let p = project(source, &crate::theme::AppTheme::default().markdown);
             assert_eq!(p.source_offsets.len(), p.rich.text().len() + 1);
             for (i, _) in p.rich.text().char_indices() {
                 assert!(source.is_char_boundary(p.source_offsets[i]));
@@ -318,7 +320,12 @@ mod image_tests {
         )
         .unwrap();
         let source = "**前 ![描述 *强调*](one.png) 后** ![](two.png) `![代码](no.png)`";
-        let p = project_with_images(source, 101.0, |_| Some(ImageState::Ready(resource.clone())));
+        let p = project_with_images(
+            source,
+            101.0,
+            &crate::theme::AppTheme::default().markdown,
+            |_| Some(ImageState::Ready(resource.clone())),
+        );
         assert_eq!(p.images.len(), 2);
         assert_eq!(p.rich.objects().len(), 2);
         assert_eq!(p.rich.text(), "前 \u{fffc} 后 \u{fffc} ![代码](no.png)");
@@ -338,9 +345,12 @@ mod image_tests {
         for (i, _) in p.rich.text().char_indices() {
             assert!(source.is_char_boundary(p.source_offsets[i]));
         }
-        let failed = project_with_images(source, 100.0, |_| {
-            Some(ImageState::Failed("找不到文件".into()))
-        });
+        let failed = project_with_images(
+            source,
+            100.0,
+            &crate::theme::AppTheme::default().markdown,
+            |_| Some(ImageState::Failed("找不到文件".into())),
+        );
         assert!(failed.rich.objects().is_empty());
         assert!(failed.rich.text().contains("描述 强调"));
         assert!(failed.rich.text().contains("图片加载失败"));

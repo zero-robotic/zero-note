@@ -47,12 +47,30 @@ cargo run --locked -- cpu
 cargo run --locked --no-default-features --features cpu -- cpu
 ```
 
+## 配色主题
+
+配色集中在 `src/theme.rs`，不读取配置文件或环境变量。默认使用 `AppTheme::dark()`，另提供 `AppTheme::light()`；滚动条使用 ZUI 默认样式，不参与主题设置。
+
+后续配置页面可修改主题对象，再调用 `NoteApp::set_theme(theme)`，将返回的 `ViewAction` 交给应用更新流程即可重建视图。主题更新保留文档内容、编辑草稿和撤销记录。
+
+```rust
+let mut theme = AppTheme::light();
+theme.ui.set_color(ColorRole::Background, Color::rgb(245, 245, 245));
+theme.markdown.link = Color::rgb(0, 92, 184);
+let action = app.set_theme(theme);
+```
+
+- `ui`：ZUI 语义配色（面板、文字、强调色、分割条等），通过 `set_color` 修改。
+- `markdown`：链接、引用、代码块背景、行内代码背景和文字颜色。
+- `selection`、`selection_text`、`caret`：选区背景、目录选中文字、编辑光标颜色。预设中有默认值，之后可独立修改。
+
 ## 实现
 
 - `src/editor/markdown.rs`：使用 pulldown-cmark 解析 Markdown，生成富文本样式及显示位置到源码位置的映射；保留原始源码，不通过序列化重写。
 - `src/editor/block.rs`：持久化块控件。失焦时使用 ZUI 富文本排版，聚焦时通过公开 Widget 接口委托 ZUI TextInput 处理源码编辑、IME、选区、剪贴板和历史。
 - `src/editor/images.rs`：后台图片加载、解码及文档级缓存。
 - `src/editor/mod.rs`：文档块、编辑草稿及滚动视图。
+- `src/theme.rs`：主题对象、深浅色预设和控件样式适配。
 - `src/main.rs`：目录、文档状态及窗口装配。
 
 ## 验证

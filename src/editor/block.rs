@@ -4,6 +4,7 @@ use super::{
     images::{ImageCache, ImageState},
     markdown::{Projection, project, project_with_images},
 };
+use crate::theme::AppTheme;
 use std::time::Duration;
 use zui_api::{
     action::ActionId,
@@ -15,20 +16,26 @@ use zui_api::{
     widget::*,
 };
 use zui_paint::Painter;
-use zui_theme::Theme;
-use zui_types::{Affine, Color, Point, Size};
+use zui_types::{Affine, Point, Size};
 use zui_widgets::{TextInput, TextInputDraft, TextInputView};
 
 #[derive(Clone)]
 pub struct MarkdownBlockView {
     pub input: TextInputView,
     images: ImageCache,
+    theme: AppTheme,
 }
 impl MarkdownBlockView {
-    pub fn new(source: &str, families: &[String], action: ActionId, draft: TextInputDraft) -> Self {
-        let theme = Theme::desktop_dark();
+    pub fn new(
+        source: &str,
+        families: &[String],
+        action: ActionId,
+        draft: TextInputDraft,
+        theme: &AppTheme,
+    ) -> Self {
         let mut input =
-            TextInputView::themed(&theme, source, families.to_vec(), action).with_draft(draft);
+            TextInputView::themed(&theme.ui, source, families.to_vec(), action).with_draft(draft);
+        input.style = theme.input_style();
         input.multiline = true;
         input.wrap = true;
         input.visible_lines = 1;
@@ -36,12 +43,7 @@ impl MarkdownBlockView {
         input.text_style.line_height = 1.6;
         input.style.padding_x = 4;
         input.style.padding_y = 6;
-        // Source is edited in place: no separate field surface or focus frame.
-        input.style.background = Color::TRANSPARENT;
-        input.style.border = Color::TRANSPARENT;
-        input.style.focus_border = Color::TRANSPARENT;
-        input.style.invalid_border = Color::TRANSPARENT;
-        if let Some(size) = project(source)
+        if let Some(size) = project(source, &theme.markdown)
             .rich
             .spans()
             .first()
@@ -53,6 +55,7 @@ impl MarkdownBlockView {
         Self {
             input,
             images: ImageCache::default(),
+            theme: theme.clone(),
         }
     }
     pub fn with_images(mut self, images: ImageCache) -> Self {
@@ -79,7 +82,7 @@ impl ViewSpec for MarkdownBlockView {
             input: self.input.build(),
             active: false,
             preview_width: 640.0,
-            projection: project_with_images(&self.input.text, 640.0, |url| {
+            projection: project_with_images(&self.input.text, 640.0, &self.theme.markdown, |url| {
                 Some(self.images.get(url))
             }),
             preview: None,
@@ -89,7 +92,7 @@ impl ViewSpec for MarkdownBlockView {
     }
     fn update(&self, block: &mut MarkdownBlock) -> Invalidation {
         let invalidation = self.input.update(&mut block.input);
-        let changed = self.input != block.spec.input;
+        let changed = self.input != block.spec.input || self.theme != block.spec.theme;
         block.spec = self.clone();
         if changed {
             block.refresh_projection();
@@ -103,11 +106,14 @@ impl MarkdownBlock {
     fn refresh_projection(&mut self) {
         let source = self.input.text().unwrap_or(&self.spec.input.text);
         self.projection = if self.active {
-            project(source)
+            project(source, &self.spec.theme.markdown)
         } else {
-            project_with_images(source, self.preview_width, |url| {
-                Some(self.spec.images.get(url))
-            })
+            project_with_images(
+                source,
+                self.preview_width,
+                &self.spec.theme.markdown,
+                |url| Some(self.spec.images.get(url)),
+            )
         };
         self.preview = None;
         self.source_layout = None;
@@ -125,6 +131,7 @@ impl MarkdownBlock {
             self.projection = project_with_images(
                 self.input.text().unwrap_or(&self.spec.input.text),
                 width,
+                &self.spec.theme.markdown,
                 |url| {
                     states
                         .iter()

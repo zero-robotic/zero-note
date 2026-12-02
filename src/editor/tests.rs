@@ -259,6 +259,7 @@ fn source_reveals_in_place_without_field_chrome_or_separator_rows() {
         &families,
         ActionId(1000),
         TextInputDraft::new(),
+        &AppTheme::default(),
     );
     assert_eq!(spec.input.style.background, Color::TRANSPARENT);
     assert_eq!(spec.input.style.border, Color::TRANSPARENT);
@@ -532,4 +533,51 @@ fn split_panes_and_directory_follow_divider_position() {
         assert!((scroll.origin.y + scroll.size.height - 752.0).abs() < 1.0);
         assert!((editor.origin.y + editor.size.height - 752.0).abs() < 1.0);
     }
+}
+
+#[test]
+fn theme_reconciliation_updates_markdown_without_resetting_edits() {
+    use zui_paint::Command;
+    use zui_types::Color;
+    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let families = text.resolve_families(&[]).unwrap();
+    let model = MarkdownEditor::new("[链接](https://example.com)\n\n第二段");
+    let mut tree = Tree::from_view(model.view(&families, 1), Default::default()).unwrap();
+    prepare(&mut tree, &mut text);
+    let mut custom = AppTheme::light();
+    custom.markdown.link = Color::rgb(18, 52, 86);
+    custom
+        .ui
+        .set_color(zui_theme::ColorRole::Text, Color::rgb(101, 67, 33));
+    tree.reconcile(model.view_themed(&families, 1, &custom))
+        .unwrap();
+    prepare(&mut tree, &mut text);
+    assert!(
+        tree.scene()
+            .unwrap()
+            .commands()
+            .iter()
+            .any(|command| matches!(command,
+        Command::Glyphs { color, .. } if *color == Color::rgb(18,52,86)))
+    );
+    let id = block_ids(&tree)[1];
+    let bounds = tree.presented_bounds(id).unwrap();
+    click(
+        &mut tree,
+        &mut text,
+        Point::new(bounds.origin.x + 10.0, bounds.origin.y + 10.0),
+    );
+    tree.dispatch_input(key(Key::End, None, false)).unwrap();
+    tree.dispatch_input(key(Key::Character("新".into()), Some("新"), false))
+        .unwrap();
+    prepare(&mut tree, &mut text);
+    let before = state(&mut tree, id);
+    assert!(before.1.ends_with('新'));
+    tree.reconcile(model.view(&families, 1)).unwrap();
+    prepare(&mut tree, &mut text);
+    assert_eq!(state(&mut tree, id), before);
+    tree.dispatch_input(key(Key::Character("z".into()), None, true))
+        .unwrap();
+    prepare(&mut tree, &mut text);
+    assert_eq!(state(&mut tree, id).1, "第二段");
 }
