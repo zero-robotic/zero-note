@@ -130,7 +130,7 @@ fn click_reveals_only_target_maps_caret_and_preserves_history_and_ime() {
 #[test]
 fn document_switch_keeps_source() {
     let mut editor = MarkdownEditor::new("# 标题\n\n原文\n");
-    editor.apply(1, "修改 **加粗**\n".into());
+    editor.apply(1, "修改 **加粗**".into());
     assert_eq!(editor.source(), "# 标题\n\n修改 **加粗**\n");
 }
 
@@ -244,4 +244,108 @@ fn switching_documents_restores_draft_and_undo_history() {
         .unwrap();
     prepare(&mut tree, &mut text);
     assert_eq!(state(&mut tree, id).1, "第一篇");
+}
+
+#[test]
+fn source_reveals_in_place_without_field_chrome_or_separator_rows() {
+    use zui_types::Color;
+    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let families = text.resolve_families(&[]).unwrap();
+    let original = "**粗体** 文字\n\n\n\n下一段\n";
+    let mut model = MarkdownEditor::new(original);
+    assert_eq!(model.source(), original);
+    let spec = block::MarkdownBlockView::new(
+        "**粗体** 文字",
+        &families,
+        ActionId(1000),
+        TextInputDraft::new(),
+    );
+    assert_eq!(spec.input.style.background, Color::TRANSPARENT);
+    assert_eq!(spec.input.style.border, Color::TRANSPARENT);
+    assert_eq!(spec.input.style.focus_border, Color::TRANSPARENT);
+    let mut tree = Tree::from_view(model.view(&families, 1), Default::default()).unwrap();
+    prepare(&mut tree, &mut text);
+    let ids = block_ids(&tree);
+    let displayed = |tree: &mut Tree, id| {
+        let mut text = String::new();
+        tree.update_widget::<MarkdownBlock>(id, Invalidation::None, |b| {
+            text = b.test_displayed_text().into()
+        })
+        .unwrap();
+        text
+    };
+    let before = tree.presented_bounds(ids[0]).unwrap();
+    let next_before = tree.presented_bounds(ids[1]).unwrap();
+    assert_eq!(displayed(&mut tree, ids[0]), "粗体 文字");
+    click(
+        &mut tree,
+        &mut text,
+        Point::new(before.origin.x + 15.0, before.origin.y + 15.0),
+    );
+    assert_eq!(displayed(&mut tree, ids[0]), "**粗体** 文字");
+    assert_eq!(tree.presented_bounds(ids[0]).unwrap(), before);
+    assert_eq!(tree.presented_bounds(ids[1]).unwrap(), next_before);
+    assert_eq!(displayed(&mut tree, ids[1]), "下一段");
+    tree.dispatch_input(InputEvent::ImePreedit {
+        text: "中文".into(),
+        cursor: Some((6, 6)),
+    })
+    .unwrap();
+    prepare(&mut tree, &mut text);
+    assert_eq!(
+        tree.presented_bounds(ids[0]).unwrap(),
+        before,
+        "short preedit must not reserve extra blank rows"
+    );
+    tree.dispatch_input(InputEvent::ImeDisabled).unwrap();
+    prepare(&mut tree, &mut text);
+    click(
+        &mut tree,
+        &mut text,
+        Point::new(next_before.origin.x + 15.0, next_before.origin.y + 15.0),
+    );
+    assert_eq!(displayed(&mut tree, ids[0]), "粗体 文字");
+    // Newly typed trailing newlines remain editable; only original separators
+    // live outside the input. Reconciliation must never trim user input.
+    model.apply(0, "**修改**\n".into());
+    tree.reconcile(model.view(&families, 1)).unwrap();
+    prepare(&mut tree, &mut text);
+    assert_eq!(state(&mut tree, ids[0]).1, "**修改**\n");
+    assert_eq!(model.source(), "**修改**\n\n\n\n\n下一段\n");
+}
+
+#[test]
+fn scrollbars_follow_content_overflow_after_resize() {
+    use zui_app::ViewApplication;
+    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let families = text.resolve_families(&[]).unwrap();
+    let app = crate::NoteApp::new(families);
+    let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
+    for (height, overflow) in [(760.0, false), (240.0, true), (1200.0, false)] {
+        tree.layout_with_text(
+            &mut zui_layout::TaffyLayout::default(),
+            &mut text,
+            Size::new(1120.0, height),
+        )
+        .unwrap();
+        let mut pending = vec![tree.root()];
+        let mut checked = 0;
+        while let Some(id) = pending.pop() {
+            pending.extend_from_slice(tree.children(id).unwrap());
+            if matches!(tree.key(id).unwrap(), Some(zui_api::view::Key::Text(key))
+                if key == "document-scroll" || key == "markdown-1")
+            {
+                tree.update_widget::<zui_widgets::Scroll>(id, Invalidation::None, |scroll| {
+                    assert_eq!(
+                        scroll.max_offset().y > 0.0,
+                        overflow,
+                        "scroll range must follow content overflow at height {height}"
+                    );
+                })
+                .unwrap();
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 2);
+    }
 }

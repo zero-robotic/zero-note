@@ -14,16 +14,39 @@ const BLOCK_ACTION: u64 = 1000;
 
 pub struct MarkdownEditor {
     blocks: Vec<String>,
+    // Original block separators are storage syntax, not empty editable rows.
+    separators: Vec<String>,
     drafts: Vec<TextInputDraft>,
 }
 impl MarkdownEditor {
     pub fn new(source: &str) -> Self {
-        let blocks = markdown::blocks(source);
+        let (blocks, separators): (Vec<_>, Vec<_>) = markdown::blocks(source)
+            .into_iter()
+            .map(|block| {
+                let content = block.trim_end_matches(['\r', '\n']);
+                (content.to_owned(), block[content.len()..].to_owned())
+            })
+            .unzip();
         let drafts = blocks.iter().map(|_| TextInputDraft::new()).collect();
-        Self { blocks, drafts }
+        Self {
+            blocks,
+            separators,
+            drafts,
+        }
     }
+    #[allow(
+        dead_code,
+        reason = "Preserve source export independently of status text"
+    )]
     pub fn source(&self) -> String {
-        self.blocks.concat()
+        self.blocks.iter().zip(&self.separators).fold(
+            String::new(),
+            |mut source, (block, separator)| {
+                source.push_str(block);
+                source.push_str(separator);
+                source
+            },
+        )
     }
     pub fn apply(&mut self, index: usize, source: String) {
         if let Some(block) = self.blocks.get_mut(index) {

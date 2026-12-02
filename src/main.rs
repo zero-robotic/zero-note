@@ -114,6 +114,8 @@ impl ViewApplication for NoteApp {
             TREE,
         );
         tree.expanded = self.expanded.clone();
+        // The outer ScrollView owns scrolling for the full directory tree.
+        tree.list.scrollbar = None;
         let sidebar = column([
             self.label("ZERO NOTE", TypeRole::Heading),
             self.label("文档目录 · 示例工作区", TypeRole::Caption),
@@ -134,22 +136,8 @@ impl ViewApplication for NoteApp {
         .build();
         let editor = column([
             self.label(self.selected_title(), TypeRole::Heading),
-            self.label(
-                "点击段落编辑源码 · Escape 预览 · Tab 切换段落",
-                TypeRole::Caption,
-            ),
             self.editors[&self.selected.unwrap_or(TreeItemId(1)).0]
                 .view(&self.families, self.selected.unwrap_or(TreeItemId(1)).0),
-            self.label(
-                format!(
-                    "{} 字符 · 本次会话保留 · 尚未保存到磁盘",
-                    self.editors[&self.selected.unwrap_or(TreeItemId(1)).0]
-                        .source()
-                        .chars()
-                        .count()
-                ),
-                TypeRole::Caption,
-            ),
         ])
         .background(theme.color(ColorRole::Background))
         .style(|s| {

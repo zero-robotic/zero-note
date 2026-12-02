@@ -12,8 +12,8 @@ use zui_api::{
     widget::*,
 };
 use zui_paint::Painter;
-use zui_theme::{ColorRole, Theme};
-use zui_types::{Affine, Point, Size};
+use zui_theme::Theme;
+use zui_types::{Affine, Color, Point, Size};
 use zui_widgets::{TextInput, TextInputDraft, TextInputView};
 
 #[derive(Clone)]
@@ -32,7 +32,19 @@ impl MarkdownBlockView {
         input.text_style.line_height = 1.6;
         input.style.padding_x = 12;
         input.style.padding_y = 10;
-        input.style.background = theme.color(ColorRole::Surface);
+        // Source is edited in place: no separate field surface or focus frame.
+        input.style.background = Color::TRANSPARENT;
+        input.style.border = Color::TRANSPARENT;
+        input.style.focus_border = Color::TRANSPARENT;
+        input.style.invalid_border = Color::TRANSPARENT;
+        if let Some(size) = project(source)
+            .rich
+            .spans()
+            .first()
+            .and_then(|span| span.style.font_size)
+        {
+            input.text_style.font_size = size;
+        }
         input.placeholder = "输入 Markdown…".into();
         Self { input }
     }
@@ -45,6 +57,7 @@ pub struct MarkdownBlock {
     projection: Projection,
     preview: Option<RichTextLayout>,
     source_layout: Option<InteractiveTextLayout>,
+    composition_text: Option<String>,
 }
 impl ViewSpec for MarkdownBlockView {
     type Widget = MarkdownBlock;
@@ -56,6 +69,7 @@ impl ViewSpec for MarkdownBlockView {
             projection: project(&self.input.text),
             preview: None,
             source_layout: None,
+            composition_text: None,
         }
     }
     fn update(&self, block: &mut MarkdownBlock) -> Invalidation {
@@ -147,7 +161,29 @@ impl MarkdownBlock {
                 }
             }
         }
+        let preedit_display = if let WidgetEvent::Input(InputEvent::ImePreedit { text, .. }) = event
+        {
+            self.input.selection().map(|selection| {
+                let mut display = self.input.text().unwrap_or("").to_owned();
+                display.replace_range(selection.range(), text);
+                display
+            })
+        } else {
+            None
+        };
         let mut response = self.input.event_with_services(context, event, services);
+        if !self.input.is_composing() {
+            self.composition_text = None;
+        } else if preedit_display.is_some()
+            && !response.actions.iter().any(|a| {
+                matches!(
+                    a.payload::<zui_widgets::TextInputEvent>(),
+                    Some(zui_widgets::TextInputEvent::Rejected(_))
+                )
+            })
+        {
+            self.composition_text = preedit_display;
+        }
         if activating {
             // Reflow changes the physical position under the mouse. The activation
             // gesture places a caret only; don't extend it on release at old coordinates.
@@ -196,13 +232,16 @@ impl Widget for MarkdownBlock {
             let source = context
                 .text
                 .layout_interactive(TextRequest {
-                    text: self.input.text().unwrap_or(""),
+                    text: self
+                        .composition_text
+                        .as_deref()
+                        .unwrap_or_else(|| self.input.text().unwrap_or("")),
                     style: &self.spec.input.text_style,
                     width: content_width,
                 })
                 .map_err(|e| LayoutError::Text(context.id, e))?;
-            // Leave space for an IME line without fixing the editor to a tiny viewport.
-            source.layout.size.height + if self.input.is_composing() { 54.0 } else { 0.0 }
+            // Size follows actual source/preedit lines, never an arbitrary textarea height.
+            source.layout.size.height
         } else {
             let preview = context
                 .text
@@ -306,5 +345,16 @@ impl MarkdownBlock {
             caret.origin.x + self.spec.input.style.padding_x as f64 + 0.1,
             caret.origin.y + caret.size.height * 0.5 + self.spec.input.style.padding_y as f64,
         )
+    }
+}
+
+#[cfg(test)]
+impl MarkdownBlock {
+    pub(super) fn test_displayed_text(&self) -> &str {
+        if self.active {
+            self.input.text().unwrap()
+        } else {
+            self.projection.rich.text()
+        }
     }
 }
