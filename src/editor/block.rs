@@ -1,6 +1,9 @@
 //! Persistent source editor with a rich preview when unfocused.
 //! Input, IME, clipboard and history are delegated to ZUI's public Widget API.
-use super::markdown::{Projection, project};
+use super::{
+    images::{ImageCache, ImageState},
+    markdown::{Projection, project, project_with_images},
+};
 use std::time::Duration;
 use zui_api::{
     action::ActionId,
@@ -19,6 +22,7 @@ use zui_widgets::{TextInput, TextInputDraft, TextInputView};
 #[derive(Clone)]
 pub struct MarkdownBlockView {
     pub input: TextInputView,
+    images: ImageCache,
 }
 impl MarkdownBlockView {
     pub fn new(source: &str, families: &[String], action: ActionId, draft: TextInputDraft) -> Self {
@@ -46,7 +50,14 @@ impl MarkdownBlockView {
             input.text_style.font_size = size;
         }
         input.placeholder = "输入 Markdown…".into();
-        Self { input }
+        Self {
+            input,
+            images: ImageCache::default(),
+        }
+    }
+    pub fn with_images(mut self, images: ImageCache) -> Self {
+        self.images = images;
+        self
     }
 }
 
@@ -54,6 +65,7 @@ pub struct MarkdownBlock {
     spec: MarkdownBlockView,
     input: TextInput,
     active: bool,
+    preview_width: f64,
     projection: Projection,
     preview: Option<RichTextLayout>,
     source_layout: Option<InteractiveTextLayout>,
@@ -66,7 +78,10 @@ impl ViewSpec for MarkdownBlockView {
             spec: self.clone(),
             input: self.input.build(),
             active: false,
-            projection: project(&self.input.text),
+            preview_width: 640.0,
+            projection: project_with_images(&self.input.text, 640.0, |url| {
+                Some(self.images.get(url))
+            }),
             preview: None,
             source_layout: None,
             composition_text: None,
@@ -86,7 +101,14 @@ impl ViewSpec for MarkdownBlockView {
 }
 impl MarkdownBlock {
     fn refresh_projection(&mut self) {
-        self.projection = project(self.input.text().unwrap_or(&self.spec.input.text));
+        let source = self.input.text().unwrap_or(&self.spec.input.text);
+        self.projection = if self.active {
+            project(source)
+        } else {
+            project_with_images(source, self.preview_width, |url| {
+                Some(self.spec.images.get(url))
+            })
+        };
         self.preview = None;
         self.source_layout = None;
     }
@@ -146,6 +168,13 @@ impl MarkdownBlock {
                 .geometry
                 .cursor_at(Point::new(point.x - px, point.y - py))
             {
+                if let Some(object) = preview
+                    .objects
+                    .iter()
+                    .find(|object| object.rect.contains(Point::new(point.x - px, point.y - py)))
+                {
+                    position.byte_index = object.object.byte_index;
+                }
                 position.byte_index = self
                     .projection
                     .source_offsets
@@ -210,7 +239,26 @@ impl Widget for MarkdownBlock {
         self.input.lifecycle(id, event);
     }
     fn animate(&mut self, elapsed: Duration) -> AnimationUpdate {
-        self.input.animate(elapsed)
+        let mut update = self.input.animate(elapsed);
+        let changed = self
+            .projection
+            .images
+            .iter()
+            .any(|(url, state)| self.spec.images.get(url) != *state);
+        if changed {
+            self.refresh_projection();
+            update.invalidation = Invalidation::Layout;
+        }
+        if self
+            .projection
+            .images
+            .iter()
+            .any(|(_, state)| matches!(state, ImageState::Loading))
+        {
+            let poll = elapsed + Duration::from_millis(50);
+            update.next_frame = Some(update.next_frame.map_or(poll, |old| old.min(poll)));
+        }
+        update
     }
     fn text_input(&self, context: PaintContext) -> Option<TextInputState> {
         if self.active {
@@ -228,6 +276,11 @@ impl Widget for MarkdownBlock {
                 _ => 640.0,
             }) as f64;
         let content_width = self.content_width(width);
+        let image_width = (width - 2.0 * self.spec.input.style.padding_x as f64).max(1.0);
+        if self.preview_width != image_width {
+            self.preview_width = image_width;
+            self.refresh_projection();
+        }
         let height = if self.active {
             let source = context
                 .text

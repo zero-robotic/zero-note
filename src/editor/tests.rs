@@ -349,3 +349,138 @@ fn scrollbars_follow_content_overflow_after_resize() {
         assert_eq!(checked, 2);
     }
 }
+
+#[test]
+fn images_load_render_resize_and_switch_to_editable_source() {
+    use std::time::{Duration, Instant};
+    use zui_paint::{Command, Frame, OffscreenRenderer};
+    use zui_types::{Color, Extent};
+    let fixture = images::tests::Fixture::new();
+    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let families = text.resolve_families(&[]).unwrap();
+    let original = "# 图片预览\n\n![预览](sample%20image.png)\n\n下一段\n";
+    let mut model = MarkdownEditor::new(original);
+    model.images = images::ImageCache::new(fixture.dir.clone());
+    let mut tree = Tree::from_view(model.view(&families, 1), Default::default()).unwrap();
+    prepare(&mut tree, &mut text);
+    let start = Instant::now();
+    loop {
+        tree.advance_animations(start.elapsed()).unwrap();
+        prepare(&mut tree, &mut text);
+        if tree
+            .scene()
+            .unwrap()
+            .commands()
+            .iter()
+            .any(|c| matches!(c, Command::Image { .. }))
+        {
+            break;
+        }
+        assert!(
+            start.elapsed() < Duration::from_secs(5),
+            "background image must trigger relayout"
+        );
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let ids = block_ids(&tree);
+    let wide = tree.presented_bounds(ids[1]).unwrap();
+    let mut renderer = zui_render_cpu::CpuRenderer::default();
+    let pixels = renderer
+        .render(
+            &tree.scene().unwrap(),
+            Frame {
+                extent: Extent::new(700, 600),
+                scale: 1.0,
+                background: Color::rgb(35, 35, 35),
+            },
+        )
+        .unwrap();
+    assert!(
+        pixels
+            .pixels()
+            .as_chunks::<4>()
+            .0
+            .contains(&[220, 70, 40, 255])
+    );
+    if let Ok(dir) = std::env::var("ZERO_NOTE_PREVIEW_DIR") {
+        let file = std::fs::File::create(std::path::Path::new(&dir).join("images.png")).unwrap();
+        let mut encoder = png::Encoder::new(file, 700, 600);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder
+            .write_header()
+            .unwrap()
+            .write_image_data(pixels.pixels())
+            .unwrap();
+    }
+    tree.layout_with_text(
+        &mut zui_layout::TaffyLayout::default(),
+        &mut text,
+        Size::new(360.0, 600.0),
+    )
+    .unwrap();
+    let narrow = tree.presented_bounds(ids[1]).unwrap();
+    assert!(
+        narrow.size.height < wide.size.height,
+        "image scales down with the editor: wide={wide:?}, narrow={narrow:?}"
+    );
+    prepare(&mut tree, &mut text);
+    click(
+        &mut tree,
+        &mut text,
+        Point::new(wide.origin.x + 60.0, wide.origin.y + 70.0),
+    );
+    assert!(state(&mut tree, ids[1]).0);
+    assert_eq!(state(&mut tree, ids[1]).1, "![预览](sample%20image.png)");
+    assert_eq!(
+        state(&mut tree, ids[1]).2,
+        0,
+        "click image maps to image source start"
+    );
+    assert!(
+        !tree
+            .scene()
+            .unwrap()
+            .commands()
+            .iter()
+            .any(|c| matches!(c, Command::Image { .. }))
+    );
+    tree.dispatch_input(key(Key::Escape, None, false)).unwrap();
+    prepare(&mut tree, &mut text);
+    assert!(
+        tree.scene()
+            .unwrap()
+            .commands()
+            .iter()
+            .any(|c| matches!(c, Command::Image { .. }))
+    );
+    assert_eq!(model.source(), original);
+    // Replacing the URL cannot leave a previously decoded image on screen.
+    model.apply(1, "![新的描述](missing.png)".into());
+    tree.reconcile(model.view(&families, 1)).unwrap();
+    prepare(&mut tree, &mut text);
+    let start = Instant::now();
+    loop {
+        tree.advance_animations(start.elapsed()).unwrap();
+        prepare(&mut tree, &mut text);
+        let mut displayed = String::new();
+        tree.update_widget::<MarkdownBlock>(ids[1], Invalidation::None, |b| {
+            displayed = b.test_displayed_text().into()
+        })
+        .unwrap();
+        if displayed.contains("图片加载失败") {
+            assert!(displayed.contains("新的描述"));
+            break;
+        }
+        assert!(start.elapsed() < Duration::from_secs(5));
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(
+        !tree
+            .scene()
+            .unwrap()
+            .commands()
+            .iter()
+            .any(|c| matches!(c, Command::Image { .. }))
+    );
+}

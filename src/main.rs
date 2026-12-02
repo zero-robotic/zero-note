@@ -65,7 +65,7 @@ impl NoteApp {
                 (
                     4,
                     editor::MarkdownEditor::new(
-                        "# Markdown 语法\n\n## 二级标题\n\n**粗体**、*斜体*、`代码`、~~删除线~~\n\n1. 第一项\n2. 第二项\n",
+                        "# Markdown 语法\n\n## 二级标题\n\n**粗体**、*斜体*、`代码`、~~删除线~~\n\n1. 第一项\n2. 第二项\n\n## 图片示例\n\n下面是 Zero Note 的界面截图。点击图片可以编辑 Markdown 源码，按 Escape 恢复图片预览。\n\n![Zero Note 编辑器界面](assets/editor-preview.png)\n",
                     ),
                 ),
                 (

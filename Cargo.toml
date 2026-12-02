@@ -21,6 +21,9 @@ zui-theme = { git = "https://github.com/zero-robotic/zero-ui.git" }
 zui-widgets = { git = "https://github.com/zero-robotic/zero-ui.git" }
 
 pulldown-cmark = "0.13"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+ureq = "3"
+url = "2"
 zui-paint = { git = "https://github.com/zero-robotic/zero-ui.git" }
 
 [dev-dependencies]

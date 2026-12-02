@@ -1,4 +1,5 @@
 mod block;
+mod images;
 mod markdown;
 
 use block::MarkdownBlockView;
@@ -17,6 +18,7 @@ pub struct MarkdownEditor {
     // Original block separators are storage syntax, not empty editable rows.
     separators: Vec<String>,
     drafts: Vec<TextInputDraft>,
+    images: images::ImageCache,
 }
 impl MarkdownEditor {
     pub fn new(source: &str) -> Self {
@@ -32,6 +34,7 @@ impl MarkdownEditor {
             blocks,
             separators,
             drafts,
+            images: images::ImageCache::default(),
         }
     }
     #[allow(
@@ -62,12 +65,15 @@ impl MarkdownEditor {
     }
     pub fn view(&self, families: &[String], document_id: u64) -> View {
         let content = column(self.blocks.iter().enumerate().map(|(i, source)| {
-            let mut view = View::new(MarkdownBlockView::new(
-                source,
-                families,
-                ActionId(BLOCK_ACTION + i as u64),
-                self.drafts[i].clone(),
-            ))
+            let mut view = View::new(
+                MarkdownBlockView::new(
+                    source,
+                    families,
+                    ActionId(BLOCK_ACTION + i as u64),
+                    self.drafts[i].clone(),
+                )
+                .with_images(self.images.clone()),
+            )
             .keyed(i as u64);
             view.style.width = Dimension::Percent(1.0);
             view.style.shrink = 0.0;
@@ -83,6 +89,8 @@ impl MarkdownEditor {
             .keyed(format!("markdown-{document_id}"))
             .style(|s| {
                 s.grow = 1.0;
+                s.width = Dimension::Percent(1.0);
+                s.min_width = Dimension::Length(0.0);
                 s.basis = Dimension::Length(0.0);
                 s.min_height = Dimension::Length(0.0);
             })
