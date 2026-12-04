@@ -804,7 +804,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2662,7 +2662,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3035,10 +3035,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3047,7 +3047,7 @@ version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3906,7 +3906,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -4554,17 +4554,8 @@ dependencies = [
  "tempfile",
  "ureq",
  "url",
- "zui-api",
- "zui-app",
- "zui-core",
- "zui-layout",
- "zui-paint",
- "zui-platform",
+ "zui",
  "zui-render-cpu",
- "zui-text",
- "zui-theme",
- "zui-types",
- "zui-widgets",
 ]
 
 [[package]]
@@ -4656,9 +4647,26 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 
 [[package]]
+name = "zui"
+version = "0.1.0"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
+dependencies = [
+ "zui-api",
+ "zui-app",
+ "zui-core",
+ "zui-layout",
+ "zui-paint",
+ "zui-platform",
+ "zui-text",
+ "zui-theme",
+ "zui-types",
+ "zui-widgets",
+]
+
+[[package]]
 name = "zui-api"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "unicode-segmentation",
  "zui-input",
@@ -4669,7 +4677,7 @@ dependencies = [
 [[package]]
 name = "zui-app"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "arboard",
  "pollster",
@@ -4687,7 +4695,7 @@ dependencies = [
 [[package]]
 name = "zui-backend-winit"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "raw-window-handle",
  "softbuffer",
@@ -4700,7 +4708,7 @@ dependencies = [
 [[package]]
 name = "zui-core"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "zui-api",
  "zui-paint",
@@ -4710,7 +4718,7 @@ dependencies = [
 [[package]]
 name = "zui-image"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "png",
  "zui-paint",
@@ -4720,7 +4728,7 @@ dependencies = [
 [[package]]
 name = "zui-input"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "zui-types",
 ]
@@ -4728,7 +4736,7 @@ dependencies = [
 [[package]]
 name = "zui-layout"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "taffy",
  "zui-api",
@@ -4738,7 +4746,7 @@ dependencies = [
 [[package]]
 name = "zui-paint"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "zui-types",
 ]
@@ -4746,7 +4754,7 @@ dependencies = [
 [[package]]
 name = "zui-platform"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "raw-window-handle",
  "zui-input",
@@ -4757,7 +4765,7 @@ dependencies = [
 [[package]]
 name = "zui-render-cpu"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "vello_cpu",
  "zui-paint",
@@ -4768,7 +4776,7 @@ dependencies = [
 [[package]]
 name = "zui-render-gpu"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "vello_gpu",
  "wgpu",
@@ -4780,12 +4788,12 @@ dependencies = [
 [[package]]
 name = "zui-state"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 
 [[package]]
 name = "zui-text"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "parley",
  "unicode-segmentation",
@@ -4797,7 +4805,7 @@ dependencies = [
 [[package]]
 name = "zui-theme"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "zui-types",
 ]
@@ -4805,12 +4813,12 @@ dependencies = [
 [[package]]
 name = "zui-types"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 
 [[package]]
 name = "zui-vello"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "glifo",
  "skrifa",
@@ -4823,7 +4831,7 @@ dependencies = [
 [[package]]
 name = "zui-widgets"
 version = "0.1.0"
-source = "git+https://github.com/zero-robotic/zero-ui.git#f5e5560667af187c0ac42e9733360c0d66047aed"
+source = "git+https://github.com/zero-robotic/zero-ui.git#6230a5550ff009b12c314c078a2ba2474f26456c"
 dependencies = [
  "unicode-segmentation",
  "zui-api",

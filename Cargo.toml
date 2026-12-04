@@ -7,18 +7,11 @@ publish = false
 
 [features]
 default = ["gpu", "cpu"]
-cpu = ["zui-app/cpu"]
-gpu = ["zui-app/gpu"]
+cpu = ["zui/cpu"]
+gpu = ["zui/gpu"]
 
 [dependencies]
-zui-app = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["clipboard"] }
-zui-api = { git = "https://github.com/zero-robotic/zero-ui.git" }
-zui-types = { git = "https://github.com/zero-robotic/zero-ui.git" }
-zui-platform = { git = "https://github.com/zero-robotic/zero-ui.git" }
-zui-layout = { git = "https://github.com/zero-robotic/zero-ui.git" }
-zui-text = { git = "https://github.com/zero-robotic/zero-ui.git", features = ["system-fonts"] }
-zui-theme = { git = "https://github.com/zero-robotic/zero-ui.git" }
-zui-widgets = { git = "https://github.com/zero-robotic/zero-ui.git" }
+zui = { git = "https://github.com/zero-robotic/zero-ui.git", default-features = false, features = ["system-fonts", "clipboard"] }
 
 pulldown-cmark = "0.13"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
@@ -26,9 +19,7 @@ ureq = "3"
 url = "2"
 rfd = "0.15"
 tempfile = "3"
-zui-paint = { git = "https://github.com/zero-robotic/zero-ui.git" }
 
 [dev-dependencies]
-zui-core = { git = "https://github.com/zero-robotic/zero-ui.git" }
 zui-render-cpu = { git = "https://github.com/zero-robotic/zero-ui.git" }
 png = "0.18"

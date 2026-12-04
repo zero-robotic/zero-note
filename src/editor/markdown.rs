@@ -3,8 +3,8 @@ use super::images::ImageState;
 use crate::theme::MarkdownColors;
 use pulldown_cmark::{Event, Options, Parser, Tag, TagEnd};
 use std::ops::Range;
-use zui_api::text::{InlineObject, RichText, SpanStyle, StyleSpan};
-use zui_types::Size;
+use zui::api::text::{InlineObject, RichText, SpanStyle, StyleSpan};
+use zui::types::Size;
 
 pub struct Projection {
     pub rich: RichText,
@@ -322,8 +322,8 @@ mod tests {
 #[cfg(test)]
 mod image_tests {
     use super::*;
-    use zui_paint::{ImageLimits, ImageResource};
-    use zui_types::Extent;
+    use zui::paint::{ImageLimits, ImageResource};
+    use zui::types::Extent;
 
     #[test]
     fn inline_images_preserve_surrounding_styles_and_source_mapping() {

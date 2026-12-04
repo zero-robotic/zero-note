@@ -9,8 +9,8 @@ use std::{
     sync::{Arc, Mutex, OnceLock, mpsc},
     time::Duration,
 };
-use zui_paint::{ImageLimits, ImageResource};
-use zui_types::Extent;
+use zui::paint::{ImageLimits, ImageResource};
+use zui::types::Extent;
 
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
 

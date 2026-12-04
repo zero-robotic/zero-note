@@ -6,7 +6,7 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
-use zui_widgets::{TreeItem, TreeItemId};
+use zui::widgets::{TreeItem, TreeItemId};
 
 type Result<T> = std::result::Result<T, String>;
 const MAX_DOCUMENT_BYTES: u64 = 8 * 1024 * 1024;

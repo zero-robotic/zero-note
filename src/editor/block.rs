@@ -6,7 +6,7 @@ use super::{
 };
 use crate::theme::AppTheme;
 use std::time::Duration;
-use zui_api::{
+use zui::api::{
     action::ActionId,
     clipboard::UnavailableClipboard,
     event::*,
@@ -15,9 +15,9 @@ use zui_api::{
     view::ViewSpec,
     widget::*,
 };
-use zui_paint::Painter;
-use zui_types::{Affine, Point, Rect, Size};
-use zui_widgets::{TextInput, TextInputDraft, TextInputView};
+use zui::paint::Painter;
+use zui::types::{Affine, Point, Rect, Size};
+use zui::widgets::{TextInput, TextInputDraft, TextInputView};
 
 #[derive(Clone)]
 pub struct MarkdownBlockView {
@@ -236,8 +236,8 @@ impl MarkdownBlock {
         } else if preedit_display.is_some()
             && !response.actions.iter().any(|a| {
                 matches!(
-                    a.payload::<zui_widgets::TextInputEvent>(),
-                    Some(zui_widgets::TextInputEvent::Rejected(_))
+                    a.payload::<zui::widgets::TextInputEvent>(),
+                    Some(zui::widgets::TextInputEvent::Rejected(_))
                 )
             })
         {
@@ -265,7 +265,7 @@ impl Widget for MarkdownBlock {
     fn focusable(&self) -> bool {
         true
     }
-    fn lifecycle(&mut self, id: zui_types::NodeId, event: Lifecycle) {
+    fn lifecycle(&mut self, id: zui::types::NodeId, event: Lifecycle) {
         self.input.lifecycle(id, event);
     }
     fn animate(&mut self, elapsed: Duration) -> AnimationUpdate {
@@ -377,7 +377,7 @@ impl Widget for MarkdownBlock {
                     // Paint code as a continuous full-width panel, including wrapped
                     // and blank lines. Inline code keeps its span background.
                     for range in &self.projection.code_blocks {
-                        use zui_api::text::{TextAffinity, TextPosition};
+                        use zui::api::text::{TextAffinity, TextPosition};
                         if let Ok(rects) = preview.interactive.geometry.selection_rects(
                             TextPosition {
                                 byte_index: range.start,
@@ -444,9 +444,9 @@ impl MarkdownBlock {
         )
     }
     pub(super) fn test_preview_point(&self, needle: &str) -> Point {
-        let position = zui_api::text::TextPosition {
+        let position = zui::api::text::TextPosition {
             byte_index: self.projection.rich.text().find(needle).unwrap(),
-            affinity: zui_api::text::TextAffinity::Downstream,
+            affinity: zui::api::text::TextAffinity::Downstream,
         };
         let caret = self
             .preview

@@ -4,13 +4,13 @@ mod markdown;
 
 use crate::theme::AppTheme;
 use block::MarkdownBlockView;
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     layout::{Align, Dimension, Edges},
     view::View,
 };
-use zui_types::Size;
-use zui_widgets::{ScrollView, TextInputDraft, TextInputEvent, column};
+use zui::types::Size;
+use zui::widgets::{ScrollView, TextInputDraft, TextInputEvent, column};
 
 /// Shared horizontal geometry for the document heading and editable body.
 pub fn centered(mut content: View) -> View {

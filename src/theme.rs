@@ -1,7 +1,7 @@
 //! Application-owned color tokens, independent of settings UI and persistence.
-use zui_theme::{ColorRole, Theme};
-use zui_types::Color;
-use zui_widgets::{TextInputStyle, TreeView};
+use zui::theme::{ColorRole, Theme};
+use zui::types::Color;
+use zui::widgets::{TextInputStyle, TreeView};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MarkdownColors {

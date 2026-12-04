@@ -10,17 +10,17 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-use zui_api::{
+use zui::api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key},
     layout::{Align, Dimension, Edges, Justify},
     view::View,
 };
-use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
-use zui_platform::{WindowConfig, WindowEvent, WindowMetrics};
-use zui_theme::{ColorRole, TypeRole};
-use zui_types::{Color, Size};
-use zui_widgets::{
+use zui::app::{Backend, ViewAction, ViewApplication, WidgetHost};
+use zui::platform::{WindowConfig, WindowEvent, WindowMetrics};
+use zui::theme::{ColorRole, TypeRole};
+use zui::types::{Color, Size};
+use zui::widgets::{
     ScrollView, SplitAxis, SplitterChanged, SplitterView, TextView, TreeEvent, TreeItem,
     TreeItemId, TreeView, column,
 };
@@ -457,7 +457,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     if args.next().is_some() {
         return Err("多余的启动参数".into());
     }
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[])?;
     let mut app = NoteApp::new(families);
     if let Some(path) = path {
@@ -465,12 +465,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     let host = WidgetHost::new(
         app,
-        zui_layout::TaffyLayout::default(),
+        zui::layout::TaffyLayout::default(),
         text,
         Default::default(),
     )?
-    .with_clipboard(zui_app::clipboard::NativeClipboard::default());
-    zui_app::run(
+    .with_clipboard(zui::app::clipboard::NativeClipboard::default());
+    zui::app::run(
         WindowConfig {
             title: "Zero Note · Markdown".into(),
             size: Size::new(1120.0, 760.0),

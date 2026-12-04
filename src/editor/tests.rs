@@ -1,8 +1,8 @@
 use super::*;
 use block::MarkdownBlock;
-use zui_api::{event::*, widget::Invalidation};
-use zui_core::Tree;
-use zui_types::{Point, Size};
+use zui::api::{event::*, widget::Invalidation};
+use zui::core::Tree;
+use zui::types::{Point, Size};
 
 // Filesystem fixtures are test-only; the application starts with no documents.
 fn workspace_app(families: Vec<String>) -> (tempfile::TempDir, crate::NoteApp) {
@@ -28,32 +28,32 @@ fn key(key: Key, text: Option<&str>, control: bool) -> InputEvent {
         },
     })
 }
-fn prepare(tree: &mut Tree, text: &mut zui_text::ParleyText) {
+fn prepare(tree: &mut Tree, text: &mut zui::text::ParleyText) {
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui::layout::TaffyLayout::default(),
         text,
         Size::new(700.0, 600.0),
     )
     .unwrap();
 }
-fn block_ids(tree: &Tree) -> Vec<zui_types::NodeId> {
+fn block_ids(tree: &Tree) -> Vec<zui::types::NodeId> {
     let mut result = Vec::new();
     let mut pending = vec![tree.root()];
     while let Some(id) = pending.pop() {
-        if matches!(tree.key(id).unwrap(), Some(zui_api::view::Key::Number(_))) {
+        if matches!(tree.key(id).unwrap(), Some(zui::api::view::Key::Number(_))) {
             result.push(id);
         }
         pending.extend(tree.children(id).unwrap().iter().rev());
     }
     result
 }
-fn state(tree: &mut Tree, id: zui_types::NodeId) -> (bool, String, usize, bool) {
+fn state(tree: &mut Tree, id: zui::types::NodeId) -> (bool, String, usize, bool) {
     let mut result = None;
     tree.update_widget::<MarkdownBlock>(id, Invalidation::None, |b| result = Some(b.test_state()))
         .unwrap();
     result.unwrap()
 }
-fn click(tree: &mut Tree, text: &mut zui_text::ParleyText, point: Point) {
+fn click(tree: &mut Tree, text: &mut zui::text::ParleyText, point: Point) {
     tree.dispatch_input(InputEvent::PointerButton {
         button: PointerButton::Primary,
         pressed: true,
@@ -72,7 +72,7 @@ fn click(tree: &mut Tree, text: &mut zui_text::ParleyText, point: Point) {
 
 #[test]
 fn click_reveals_only_target_maps_caret_and_preserves_history_and_ime() {
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let mut model = MarkdownEditor::new("# 中文标题\n\n这是 **粗体内容**。\n\n第三段\n");
     let mut tree = Tree::from_view(model.view(&families, 1), Default::default()).unwrap();
@@ -148,15 +148,15 @@ fn document_switch_keeps_source() {
 
 #[test]
 fn full_window_layout_and_cpu_render() {
-    use zui_app::ViewApplication;
-    use zui_paint::{Frame, OffscreenRenderer};
-    use zui_types::Extent;
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    use zui::app::ViewApplication;
+    use zui::paint::{Frame, OffscreenRenderer};
+    use zui::types::Extent;
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let (_workspace, app) = workspace_app(families);
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
     let size = Size::new(1120.0, 760.0);
-    tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
+    tree.layout_with_text(&mut zui::layout::TaffyLayout::default(), &mut text, size)
         .unwrap();
     let ids = block_ids(&tree);
     assert!(ids.len() >= 7);
@@ -173,7 +173,7 @@ fn full_window_layout_and_cpu_render() {
                 position: Some(point),
             })
             .unwrap();
-            tree.layout_with_text(&mut zui_layout::TaffyLayout::default(), &mut text, size)
+            tree.layout_with_text(&mut zui::layout::TaffyLayout::default(), &mut text, size)
                 .unwrap();
             assert!(state(&mut tree, ids[1]).0);
         }
@@ -214,7 +214,7 @@ fn full_window_layout_and_cpu_render() {
 
 #[test]
 fn switching_documents_restores_draft_and_undo_history() {
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let mut first = MarkdownEditor::new("第一篇");
     let second = MarkdownEditor::new("第二篇");
@@ -260,8 +260,8 @@ fn switching_documents_restores_draft_and_undo_history() {
 
 #[test]
 fn source_reveals_in_place_without_field_chrome_or_separator_rows() {
-    use zui_types::Color;
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    use zui::types::Color;
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let original = "**粗体** 文字\n\n\n\n下一段\n";
     let mut model = MarkdownEditor::new(original);
@@ -329,14 +329,14 @@ fn source_reveals_in_place_without_field_chrome_or_separator_rows() {
 
 #[test]
 fn scrollbars_follow_content_overflow_after_resize() {
-    use zui_app::ViewApplication;
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    use zui::app::ViewApplication;
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let (_workspace, app) = workspace_app(families);
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
     for (height, overflow) in [(760.0, false), (160.0, true), (1200.0, false)] {
         tree.layout_with_text(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui::layout::TaffyLayout::default(),
             &mut text,
             Size::new(1120.0, height),
         )
@@ -345,10 +345,10 @@ fn scrollbars_follow_content_overflow_after_resize() {
         let mut checked = 0;
         while let Some(id) = pending.pop() {
             pending.extend_from_slice(tree.children(id).unwrap());
-            if matches!(tree.key(id).unwrap(), Some(zui_api::view::Key::Text(key))
+            if matches!(tree.key(id).unwrap(), Some(zui::api::view::Key::Text(key))
                 if key == "document-scroll" || key == "markdown-1")
             {
-                tree.update_widget::<zui_widgets::Scroll>(id, Invalidation::None, |scroll| {
+                tree.update_widget::<zui::widgets::Scroll>(id, Invalidation::None, |scroll| {
                     assert_eq!(
                         scroll.max_offset().y > 0.0,
                         overflow,
@@ -366,10 +366,10 @@ fn scrollbars_follow_content_overflow_after_resize() {
 #[test]
 fn images_load_render_resize_and_switch_to_editable_source() {
     use std::time::{Duration, Instant};
-    use zui_paint::{Command, Frame, OffscreenRenderer};
-    use zui_types::{Color, Extent};
+    use zui::paint::{Command, Frame, OffscreenRenderer};
+    use zui::types::{Color, Extent};
     let fixture = images::tests::Fixture::new();
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let original = "# 图片预览\n\n![预览](sample%20image.png)\n\n下一段\n";
     let document = fixture.dir.join("document.md");
@@ -430,7 +430,7 @@ fn images_load_render_resize_and_switch_to_editable_source() {
             .unwrap();
     }
     tree.layout_with_text(
-        &mut zui_layout::TaffyLayout::default(),
+        &mut zui::layout::TaffyLayout::default(),
         &mut text,
         Size::new(360.0, 600.0),
     )
@@ -503,19 +503,19 @@ fn images_load_render_resize_and_switch_to_editable_source() {
 
 #[test]
 fn split_panes_and_directory_follow_divider_position() {
-    use zui_app::ViewApplication;
-    fn bounds(tree: &Tree, key: &str) -> zui_types::Rect {
+    use zui::app::ViewApplication;
+    fn bounds(tree: &Tree, key: &str) -> zui::types::Rect {
         let mut pending = vec![tree.root()];
         while let Some(id) = pending.pop() {
             pending.extend_from_slice(tree.children(id).unwrap());
-            if matches!(tree.key(id).unwrap(), Some(zui_api::view::Key::Text(value)) if value == key)
+            if matches!(tree.key(id).unwrap(), Some(zui::api::view::Key::Text(value)) if value == key)
             {
                 return tree.presented_bounds(id).unwrap();
             }
         }
         panic!("missing {key}");
     }
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let (workspace, mut app) = workspace_app(families);
     for index in 8..=40 {
@@ -527,7 +527,7 @@ fn split_panes_and_directory_follow_divider_position() {
         app.message(crate::Message::Split(ratio));
         tree.reconcile(app.view()).unwrap();
         tree.layout_with_text(
-            &mut zui_layout::TaffyLayout::default(),
+            &mut zui::layout::TaffyLayout::default(),
             &mut text,
             Size::new(1120.0, 760.0),
         )
@@ -569,7 +569,7 @@ fn split_panes_and_directory_follow_divider_position() {
         // Both panes must follow the viewport, even when the directory overflows.
         for height in [420.0, 1040.0, 760.0] {
             tree.layout_with_text(
-                &mut zui_layout::TaffyLayout::default(),
+                &mut zui::layout::TaffyLayout::default(),
                 &mut text,
                 Size::new(1120.0, height),
             )
@@ -589,9 +589,9 @@ fn split_panes_and_directory_follow_divider_position() {
 
 #[test]
 fn theme_reconciliation_updates_markdown_without_resetting_edits() {
-    use zui_paint::Command;
-    use zui_types::Color;
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    use zui::paint::Command;
+    use zui::types::Color;
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let model = MarkdownEditor::new("[链接](https://example.com)\n\n第二段");
     let mut tree = Tree::from_view(model.view(&families, 1), Default::default()).unwrap();
@@ -600,7 +600,7 @@ fn theme_reconciliation_updates_markdown_without_resetting_edits() {
     custom.markdown.link = Color::rgb(18, 52, 86);
     custom
         .ui
-        .set_color(zui_theme::ColorRole::Text, Color::rgb(101, 67, 33));
+        .set_color(zui::theme::ColorRole::Text, Color::rgb(101, 67, 33));
     tree.reconcile(model.view_themed(&families, 1, &custom))
         .unwrap();
     prepare(&mut tree, &mut text);
@@ -636,8 +636,8 @@ fn theme_reconciliation_updates_markdown_without_resetting_edits() {
 
 #[test]
 fn empty_start_and_workspace_switch_do_not_reuse_old_document_buffers() {
-    use zui_app::ViewApplication;
-    let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
+    use zui::app::ViewApplication;
+    let mut text = zui::text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
     let empty = crate::NoteApp::new(families.clone());
     assert!(empty.documents.is_empty());
