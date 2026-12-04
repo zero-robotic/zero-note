@@ -334,7 +334,7 @@ fn scrollbars_follow_content_overflow_after_resize() {
     let families = text.resolve_families(&[]).unwrap();
     let (_workspace, app) = workspace_app(families);
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
-    for (height, overflow) in [(760.0, false), (240.0, true), (1200.0, false)] {
+    for (height, overflow) in [(760.0, false), (160.0, true), (1200.0, false)] {
         tree.layout_with_text(
             &mut zui_layout::TaffyLayout::default(),
             &mut text,
@@ -517,7 +517,11 @@ fn split_panes_and_directory_follow_divider_position() {
     }
     let mut text = zui_text::ParleyText::with_system_fonts(Default::default());
     let families = text.resolve_families(&[]).unwrap();
-    let (_workspace, mut app) = workspace_app(families);
+    let (workspace, mut app) = workspace_app(families);
+    for index in 8..=40 {
+        std::fs::write(workspace.path().join(format!("z{index}.md")), "test").unwrap();
+    }
+    app.open_path(&workspace.path().join("1.md")).unwrap();
     let mut tree = Tree::from_view(app.view(), Default::default()).unwrap();
     for ratio in [0.18, 0.45, 0.25] {
         app.message(crate::Message::Split(ratio));
@@ -535,18 +539,32 @@ fn split_panes_and_directory_follow_divider_position() {
         let editor = bounds(&tree, "markdown-1");
         assert!((left.size.width - 1112.0 * ratio).abs() < 1.0);
         assert!((right.size.width - 1112.0 * (1.0 - ratio)).abs() < 1.0);
-        assert!((scroll.size.width - (left.size.width - 16.0)).abs() < 1.0);
+        assert!((scroll.size.width - left.size.width).abs() < 1.0);
         assert!(
             (directory.size.width - scroll.size.width).abs() < 1.0,
             "tree rows must fill the directory viewport at ratio {ratio}"
         );
-        assert!((editor.size.width - (right.size.width - 16.0)).abs() < 1.0);
+        // The fixture has forty-one visible rows. Its intrinsic height must not
+        // stop at ListBox's default 240px cap inside the outer ScrollView.
+        assert!(
+            directory.size.height > 240.0,
+            "directory content was capped"
+        );
+        assert!((editor.size.width - right.size.width).abs() < 1.0);
         for id in block_ids(&tree) {
             let block = tree.presented_bounds(id).unwrap();
-            assert!((block.size.width - editor.size.width).abs() < 1.0);
+            let expected = (editor.size.width - 32.0).min(860.0);
+            assert!((block.size.width - expected).abs() < 1.0);
+            assert!(
+                (block.origin.x + block.size.width / 2.0
+                    - editor.origin.x
+                    - editor.size.width / 2.0)
+                    .abs()
+                    < 1.0
+            );
         }
-        assert!((scroll.origin.y + scroll.size.height - 752.0).abs() < 1.0);
-        assert!((editor.origin.y + editor.size.height - 752.0).abs() < 1.0);
+        assert!((scroll.origin.y + scroll.size.height - 760.0).abs() < 1.0);
+        assert!((editor.origin.y + editor.size.height - 760.0).abs() < 1.0);
         // Resize the existing tree without rebuilding the application view.
         // Both panes must follow the viewport, even when the directory overflows.
         for height in [420.0, 1040.0, 760.0] {
@@ -563,12 +581,8 @@ fn split_panes_and_directory_follow_divider_position() {
                 (resized_scroll.size.height - scroll.size.height - (height - 760.0)).abs() < 1.0,
                 "directory viewport must follow window height at ratio {ratio}"
             );
-            assert!(
-                (resized_scroll.origin.y + resized_scroll.size.height - (height - 8.0)).abs() < 1.0
-            );
-            assert!(
-                (resized_editor.origin.y + resized_editor.size.height - (height - 8.0)).abs() < 1.0
-            );
+            assert!((resized_scroll.origin.y + resized_scroll.size.height - height).abs() < 1.0);
+            assert!((resized_editor.origin.y + resized_editor.size.height - height).abs() < 1.0);
         }
     }
 }

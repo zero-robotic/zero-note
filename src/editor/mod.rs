@@ -6,11 +6,32 @@ use crate::theme::AppTheme;
 use block::MarkdownBlockView;
 use zui_api::{
     action::{ActionEvent, ActionId},
-    layout::Dimension,
+    layout::{Align, Dimension, Edges},
     view::View,
 };
 use zui_types::Size;
 use zui_widgets::{ScrollView, TextInputDraft, TextInputEvent, column};
+
+/// Shared horizontal geometry for the document heading and editable body.
+pub fn centered(mut content: View) -> View {
+    content.style.width = Dimension::Percent(1.0);
+    content.style.max_width = Dimension::Length(860.0);
+    content.style.min_width = Dimension::Length(0.0);
+    column([content])
+        .style(|s| {
+            s.width = Dimension::Percent(1.0);
+            s.min_width = Dimension::Length(0.0);
+            s.align = Align::Center;
+            s.padding = Edges {
+                left: 16.0,
+                right: 16.0,
+                top: 0.0,
+                bottom: 0.0,
+            };
+            s.shrink = 0.0;
+        })
+        .build()
+}
 
 const BLOCK_ACTION: u64 = 1000;
 
@@ -100,7 +121,7 @@ impl MarkdownEditor {
             s.min_width = Dimension::Length(0.0);
         })
         .build();
-        ScrollView::vertical(content)
+        ScrollView::vertical(centered(content))
             .keyed(format!("markdown-{document_id}"))
             .style(|s| {
                 s.grow = 1.0;

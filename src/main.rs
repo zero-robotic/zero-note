@@ -13,7 +13,7 @@ use std::{
 use zui_api::{
     action::{ActionEvent, ActionId},
     event::{InputEvent, Key},
-    layout::{Dimension, Edges},
+    layout::{Align, Dimension, Edges, Justify},
     view::View,
 };
 use zui_app::{Backend, ViewAction, ViewApplication, WidgetHost};
@@ -21,16 +21,12 @@ use zui_platform::{WindowConfig, WindowEvent, WindowMetrics};
 use zui_theme::{ColorRole, TypeRole};
 use zui_types::{Color, Size};
 use zui_widgets::{
-    ButtonActivated, ButtonView, ScrollView, SplitAxis, SplitterChanged, SplitterView, TextView,
-    TreeEvent, TreeItem, TreeItemId, TreeView, column, row,
+    ScrollView, SplitAxis, SplitterChanged, SplitterView, TextView, TreeEvent, TreeItem,
+    TreeItemId, TreeView, column,
 };
 
 const TREE: ActionId = ActionId(1);
 const SPLIT: ActionId = ActionId(2);
-const OPEN_FOLDER: ActionId = ActionId(3);
-const OPEN_FILE: ActionId = ActionId(4);
-const SAVE: ActionId = ActionId(5);
-const INSERT_IMAGE: ActionId = ActionId(6);
 
 struct NoteApp {
     theme: AppTheme,
@@ -193,12 +189,6 @@ impl NoteApp {
             Self::show_error(error);
         }
     }
-    fn button(&self, label: &str, action: ActionId, disabled: bool) -> View {
-        let mut button = ButtonView::themed(&self.theme.ui, label, self.families.clone(), action);
-        button.disabled = disabled;
-        View::new(button)
-    }
-
     /// Called by settings actions; reconciliation retains editor drafts and history.
     #[allow(
         dead_code,
@@ -207,29 +197,6 @@ impl NoteApp {
     pub fn set_theme(&mut self, theme: AppTheme) -> ViewAction {
         self.theme = theme;
         ViewAction::rebuild()
-    }
-
-    fn selected_title(&self) -> String {
-        self.selected
-            .and_then(|id| self.sessions.get(&id.0))
-            .map(|session| {
-                let name = session
-                    .path
-                    .file_name()
-                    .unwrap_or_default()
-                    .to_string_lossy();
-                format!("{name}{}", if session.dirty() { " *" } else { "" })
-            })
-            .unwrap_or_else(|| "选择一篇文档".into())
-    }
-
-    fn label(&self, text: impl Into<String>, role: TypeRole) -> View {
-        View::new(TextView::themed(
-            &self.theme.ui,
-            text,
-            self.families.clone(),
-            role,
-        ))
     }
 }
 
@@ -249,38 +216,27 @@ impl ViewApplication for NoteApp {
         tree.expanded = self.expanded.clone();
         // The outer ScrollView owns scrolling for the full directory tree.
         tree.list.scrollbar = None;
+        // ListBox defaults to a 240px natural-height cap. The outer scroll
+        // view needs the entire tree extent, otherwise later rows are clipped.
+        tree.list.style.natural_max_height = f32::MAX;
         let mut directory = tree
             .build()
             .expect("unique document IDs")
             .keyed("document-tree");
         directory.style.width = Dimension::Percent(1.0);
         directory.style.min_width = Dimension::Length(0.0);
-        let sidebar = column([
-            self.label("ZERO NOTE", TypeRole::Heading),
-            row([
-                self.button("打开文件夹", OPEN_FOLDER, false),
-                self.button("打开文件", OPEN_FILE, false),
-            ])
+        let sidebar = column([ScrollView::vertical(directory)
+            .keyed("document-scroll")
             .style(|s| {
-                s.gap = Size::new(4.0, 0.0);
-                s.wrap = true;
+                s.grow = 1.0;
+                s.basis = Dimension::Length(0.0);
+                s.width = Dimension::Percent(1.0);
+                s.min_width = Dimension::Length(0.0);
+                s.min_height = Dimension::Length(0.0);
             })
-            .build(),
-            ScrollView::vertical(directory)
-                .keyed("document-scroll")
-                .style(|s| {
-                    s.grow = 1.0;
-                    s.basis = Dimension::Length(0.0);
-                    s.width = Dimension::Percent(1.0);
-                    s.min_width = Dimension::Length(0.0);
-                    s.min_height = Dimension::Length(0.0);
-                })
-                .build(),
-        ])
+            .build()])
         .background(theme.color(ColorRole::Surface))
         .style(|s| {
-            s.padding = Edges::all(8.0);
-            s.gap = Size::new(0.0, 12.0);
             s.height = Dimension::Percent(1.0);
             s.width = Dimension::Percent(1.0);
             s.min_width = Dimension::Length(0.0);
@@ -290,37 +246,90 @@ impl ViewApplication for NoteApp {
         let active = self
             .selected
             .and_then(|id| self.sessions.get(&id.0).map(|session| (id, session)));
-        let content =
-            if let Some((id, session)) = active {
-                session
-                    .editor
-                    .view_themed(&self.families, id.0, &self.theme)
-            } else {
-                self.label(if self.workspace.is_some() {
-                "从左侧选择 Markdown 文档。空文件夹可先在本地创建 .md 文件，再重新打开文件夹。"
-            } else { "打开一个本地文件夹，或直接打开 Markdown 文件开始编辑。" },TypeRole::Body)
-            };
-        let editor = column([
-            self.label(self.selected_title(), TypeRole::Heading),
-            row([
-                self.button("保存", SAVE, active.is_none()),
-                self.button("插入图片", INSERT_IMAGE, active.is_none()),
+        let content = if let Some((id, session)) = active {
+            session
+                .editor
+                .view_themed(&self.families, id.0, &self.theme)
+        } else {
+            column([
+                View::new(TextView::themed(
+                    theme,
+                    "Zero Note",
+                    self.families.clone(),
+                    TypeRole::Heading,
+                )),
+                View::new(TextView::themed(
+                    theme,
+                    "打开文件开始记录",
+                    self.families.clone(),
+                    TypeRole::Body,
+                )),
+                View::new(TextView::themed(
+                    theme,
+                    "Cmd / Ctrl + O  打开文件",
+                    self.families.clone(),
+                    TypeRole::Body,
+                )),
+                View::new(TextView::themed(
+                    theme,
+                    "Cmd / Ctrl + Shift + O  打开文件夹",
+                    self.families.clone(),
+                    TypeRole::Body,
+                )),
             ])
-            .style(|s| s.gap = Size::new(6.0, 0.0))
-            .build(),
-            content,
-        ])
-        .keyed(format!("editor-workspace-{}", self.workspace_generation))
-        .background(theme.color(ColorRole::Background))
-        .style(|s| {
-            s.padding = Edges::all(8.0);
-            s.gap = Size::new(0.0, 8.0);
-            s.height = Dimension::Percent(1.0);
-            s.width = Dimension::Percent(1.0);
-            s.min_width = Dimension::Length(0.0);
-            s.min_height = Dimension::Length(0.0);
-        })
-        .build();
+            .keyed("welcome")
+            .style(|s| {
+                s.grow = 1.0;
+                s.basis = Dimension::Length(0.0);
+                s.min_width = Dimension::Length(0.0);
+                s.min_height = Dimension::Length(0.0);
+                s.align = Align::Center;
+                s.justify = Justify::Center;
+                s.gap = Size::new(0.0, 12.0);
+                s.padding = Edges::all(16.0);
+            })
+            .build()
+        };
+        let title = active.map_or_else(
+            || "Zero Note".to_owned(),
+            |(_, session)| {
+                let name = session
+                    .path
+                    .file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy();
+                format!("{name}{}", if session.dirty() { " *" } else { "" })
+            },
+        );
+        let mut heading = View::new(TextView::themed(
+            theme,
+            title,
+            self.families.clone(),
+            TypeRole::Heading,
+        ))
+        .keyed("editor-title");
+        heading.style.shrink = 0.0;
+        heading.style.padding = Edges {
+            left: 4.0,
+            right: 4.0,
+            top: 16.0,
+            bottom: 12.0,
+        };
+        let children = if active.is_some() {
+            vec![editor::centered(heading), content]
+        } else {
+            vec![content]
+        };
+        let editor = column(children)
+            .keyed(format!("editor-workspace-{}", self.workspace_generation))
+            .background(theme.color(ColorRole::Background))
+            .style(|s| {
+                s.height = Dimension::Percent(1.0);
+                s.width = Dimension::Percent(1.0);
+                s.min_width = Dimension::Length(0.0);
+                s.min_height = Dimension::Length(0.0);
+            })
+            .build();
         let mut splitter = SplitterView::themed(theme, self.ratio, SplitAxis::Horizontal, SPLIT);
         splitter.min_ratio = 0.18;
         splitter.max_ratio = 0.45;
@@ -341,16 +350,6 @@ impl ViewApplication for NoteApp {
                 .action
                 .payload::<SplitterChanged>()
                 .map(|change| Message::Split(change.ratio)),
-            OPEN_FOLDER if event.action.payload::<ButtonActivated>().is_some() => {
-                Some(Message::OpenFolder)
-            }
-            OPEN_FILE if event.action.payload::<ButtonActivated>().is_some() => {
-                Some(Message::OpenFile)
-            }
-            SAVE if event.action.payload::<ButtonActivated>().is_some() => Some(Message::Save),
-            INSERT_IMAGE if event.action.payload::<ButtonActivated>().is_some() => {
-                Some(Message::InsertImage)
-            }
             _ => editor::MarkdownEditor::map_action(event)
                 .map(|(i, source)| Message::Edit(i, source)),
         }
@@ -417,6 +416,7 @@ impl ViewApplication for NoteApp {
         {
             match letter.to_ascii_lowercase().as_str() {
                 "s" => return self.message(Message::Save),
+                "i" if key.modifiers.shift => return self.message(Message::InsertImage),
                 "o" => {
                     return self.message(if key.modifiers.shift {
                         Message::OpenFolder
